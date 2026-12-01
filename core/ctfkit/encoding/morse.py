@@ -8,13 +8,13 @@ MORSE = {
     "A": ".-", "B": "-...", "C": "-.-.", "D": "-..", "E": ".", "F": "..-.", "G": "--.", "H": "....",
     "I": "..", "J": ".---", "K": "-.-", "L": ".-..", "M": "--", "N": "-.", "O": "---", "P": ".--.",
     "Q": "--.-", "R": ".-.", "S": "...", "T": "-", "U": "..-", "V": "...-", "W": ".--", "X": "-..-",
-    "Y": "-.--", "Z": "--..",
+    "Y": "-.--", "Z": "--..", "É": "..-..",  # ITU-R M.1677-1 的重音 E
     "0": "-----", "1": ".----", "2": "..---", "3": "...--", "4": "....-", "5": ".....",
     "6": "-....", "7": "--...", "8": "---..", "9": "----.",
     ".": ".-.-.-", ",": "--..--", "?": "..--..", "'": ".----.", "!": "-.-.--", "/": "-..-.",
     "(": "-.--.", ")": "-.--.-", "&": ".-...", ":": "---...", ";": "-.-.-.", "=": "-...-",
     "+": ".-.-.", "-": "-....-", "_": "..--.-", "\"": ".-..-.", "$": "...-..-", "@": ".--.-.",
-    "{": "-.--.", "}": "-.--.-",   # 花括号没有标准写法，CTF 中通常借用圆括号
+    "{": "-.--.", "}": "-.--.-", "×": "-..-",  # 花括号借用圆括号，乘号与 X 同码
 }
 REVERSE = {}
 for _k, _v in MORSE.items():
@@ -36,34 +36,48 @@ for _k, _v in MORSE.items():
     options=[mode(default="解码"),
              field("dot", "string", "点", default="."),
              field("dash", "string", "划", default="-"),
-             field("sep", "string", "字母分隔符", default=" ", help="解码时也会把 / | 换行当作分隔符")],
+             field("sep", "string", "字母分隔符", default=" ", help="连用两次自定义分隔符可分词")],
     examples=[{"text": "..-. .-.. .- --. / -- --- .-. ... .", "mode": "解码"}],
     keywords=["morse", "摩斯", "摩尔斯"],
 )
 def morse_tool(text, mode="解码", dot=".", dash="-", sep=" "):
-    if not dot or not dash or dot == dash:
-        raise ToolError("点和划必须是两个不同的符号")
+    if not dot or not dash or dot.startswith(dash) or dash.startswith(dot):
+        raise ToolError("点和划必须是不同的符号，且不能互为前缀")
+    if any(c.isspace() or c in "/|" for c in dot + dash):
+        raise ToolError("点和划不能包含空白、/ 或 |")
     sep = sep or " "
+    if not set(sep) - set(dot + dash):
+        raise ToolError("字母分隔符至少需要一个点、划未使用的字符")
     if mode == "编码":
+        replace = str.maketrans({".": dot, "-": dash})
         words = []
-        for w in text.upper().split():
+        for w in text.split():
             codes = []
             for c in w:
-                if c not in MORSE:
+                code = MORSE.get(c.upper() if "a" <= c <= "z" or c == "é" else c)
+                if code is None:
                     raise ToolError("“%s”没有对应的摩斯码" % c)
-                codes.append(MORSE[c].replace(".", "\0").replace("-", dash).replace("\0", dot))
+                codes.append(code.translate(replace))
             words.append(sep.join(codes))
         return (" / " if sep == " " else sep * 2).join(words)
-    s = text.strip()
-    words = re.split(r"\s*[/|]\s*|\n+|(?:%s){2,}" % re.escape(sep) if sep != " " else r"\s*[/|]\s*|\n+|\s{3,}", s)
+    separators = [r"\s{3,}" if sep == " " else r"(?:%s){2,}" % re.escape(sep)]
+    separators.extend(r"\s*%s\s*" % re.escape(c) for c in "/|" if c not in sep)
+    if "\n" not in sep and "\r" not in sep:
+        separators.append(r"[\r\n]+")
+    words = re.split("|".join(separators), text.strip())
+    symbols = re.compile(r"(?:%s|%s)" % (re.escape(dot), re.escape(dash)))
+    group = re.compile(symbols.pattern + "+")
     out = []
     for w in words:
-        parts = [p for p in (w.split(sep) if sep != " " else w.split()) if p]
         letters = []
-        for p in parts:
-            code = p.replace(dot, "\0").replace(dash, "-").replace("\0", ".")
-            if set(code) - set(".-"):
+        for part in (w.split() if sep == " " else w.split(sep)):
+            p = part.strip()
+            if not p:
+                continue
+            if not group.fullmatch(p):
                 raise ToolError("“%s”中有点、划以外的符号，检查点和划的设置" % p)
+            code = symbols.sub(lambda m: "." if m[0] == dot else "-", p)
             letters.append(REVERSE.get(code, "[%s]" % p))
-        out.append("".join(letters))
+        if letters:
+            out.append("".join(letters))
     return " ".join(out)

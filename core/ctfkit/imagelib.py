@@ -13,6 +13,7 @@ import zlib
 from .registry import ToolError
 
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
+MAX_PIXELS = 25_000_000
 
 
 class Image:
@@ -44,7 +45,9 @@ def png_chunks(data):
     return out, i
 
 
-def _unfilter(raw, width, height, bpp, row_bytes):
+def _unfilter(raw, height, bpp, row_bytes):
+    if len(raw) < height * (row_bytes + 1):
+        raise ToolError("图像数据不完整：可能宽高被改过，试试“PNG 结构”工具中的宽高修复")
     out = bytearray()
     prev = bytearray(row_bytes)
     pos = 0
@@ -52,8 +55,6 @@ def _unfilter(raw, width, height, bpp, row_bytes):
         ft = raw[pos]
         line = bytearray(raw[pos + 1:pos + 1 + row_bytes])
         pos += 1 + row_bytes
-        if len(line) < row_bytes:
-            raise ToolError("图像数据不完整：可能宽高被改过，试试“PNG 结构”工具中的宽高修复")
         if ft == 1:
             for i in range(bpp, row_bytes):
                 line[i] = (line[i] + line[i - bpp]) & 0xFF
@@ -84,7 +85,7 @@ def _samples(row, depth, count):
     if depth == 8:
         return list(row[:count])
     if depth == 16:
-        return [row[2 * i] for i in range(count)]               # 16 位只取高字节
+        return struct.unpack(">%dH" % count, row[:2 * count])
     per = 8 // depth
     mask = (1 << depth) - 1
     out = []
@@ -96,20 +97,32 @@ def _samples(row, depth, count):
 
 
 CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
+PNG_DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
+ADAM7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
 
 
 def decode_png(data):
     chunks, _ = png_chunks(data)
     ihdr = next((c for c in chunks if c[1] == "IHDR"), None)
-    if not ihdr:
-        raise ToolError("PNG 缺少 IHDR 块")
-    w, h, depth, ctype, _, _, interlace = struct.unpack(">IIBBBBB", ihdr[2][:13])
-    if ctype not in CHANNELS:
-        raise ToolError("PNG 颜色类型 %d 无效" % ctype)
-    if w * h > 25_000_000:
-        raise ToolError("图片太大（%d × %d）" % (w, h))
+    if not ihdr or len(ihdr[2]) != 13:
+        raise ToolError("PNG 缺少有效的 13 字节 IHDR 块")
+    w, h, depth, ctype, compression, filter_method, interlace = struct.unpack(">IIBBBBB", ihdr[2])
+    if depth not in PNG_DEPTHS.get(ctype, ()):
+        raise ToolError("PNG 颜色类型 %d 与位深 %d 不能组合" % (ctype, depth))
+    if compression or filter_method or interlace not in (0, 1):
+        raise ToolError("PNG 的压缩、过滤或隔行扫描方法无效")
+    if not 0 < w * h <= MAX_PIXELS:
+        raise ToolError("PNG 图片尺寸无效或太大（%d × %d）" % (w, h))
     palette = next((c[2] for c in chunks if c[1] == "PLTE"), b"")
     trns = next((c[2] for c in chunks if c[1] == "tRNS"), b"")
+    if ctype == 3 and (not 0 < len(palette) <= 3 * (1 << depth) or len(palette) % 3 or len(trns) > len(palette) // 3):
+        raise ToolError("PNG 调色板或透明度表长度无效")
+    transparent = None
+    if trns and ctype in (0, 2):
+        count = CHANNELS[ctype]
+        if len(trns) != 2 * count:
+            raise ToolError("PNG tRNS 透明色长度无效")
+        transparent = struct.unpack(">%dH" % count, trns)
     try:
         raw = zlib.decompress(b"".join(c[2] for c in chunks if c[1] == "IDAT"))
     except zlib.error as e:
@@ -119,14 +132,19 @@ def decode_png(data):
     scale = 255 // ((1 << depth) - 1) if depth < 8 else 1
 
     def to_rgba(vals):
+        alpha = 0 if transparent is not None and tuple(vals) == transparent else 255
+        if depth == 16:
+            vals = [v >> 8 for v in vals]
         if ctype == 0:
             v = vals[0] * scale
-            return (v, v, v, 255)
+            return (v, v, v, alpha)
         if ctype == 2:
-            return (vals[0], vals[1], vals[2], 255)
+            return (vals[0], vals[1], vals[2], alpha)
         if ctype == 3:
             i = vals[0]
-            r, g, b = palette[3 * i:3 * i + 3] if 3 * i + 3 <= len(palette) else (0, 0, 0)
+            if 3 * i + 3 > len(palette):
+                raise ToolError("PNG 像素的调色板索引超出范围")
+            r, g, b = palette[3 * i:3 * i + 3]
             a = trns[i] if i < len(trns) else 255
             return (r, g, b, a)
         if ctype == 4:
@@ -135,7 +153,7 @@ def decode_png(data):
 
     def decode_pass(raw, pw, ph):
         row_bytes = (pw * nch * depth + 7) // 8
-        flat, used = _unfilter(raw, pw, ph, bpp, row_bytes)
+        flat, used = _unfilter(raw, ph, bpp, row_bytes)
         rows = []
         for y in range(ph):
             s = _samples(flat[y * row_bytes:(y + 1) * row_bytes], depth, pw * nch)
@@ -148,9 +166,8 @@ def decode_png(data):
         pixels = [p for row in rows for p in row]
     else:
         pixels = [(0, 0, 0, 0)] * (w * h)
-        passes = [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)]
         pos = 0
-        for x0, y0, dx, dy in passes:
+        for x0, y0, dx, dy in ADAM7:
             pw, ph = (w - x0 + dx - 1) // dx, (h - y0 + dy - 1) // dy
             if pw == 0 or ph == 0:
                 continue
@@ -167,6 +184,8 @@ def decode_png(data):
 
 def encode_png(width, height, pixels, mode="RGBA"):
     """编码 PNG。mode 为 RGBA、RGB 或 L（灰度，像素取 r）。"""
+    if width < 1 or height < 1 or width * height != len(pixels):
+        raise ToolError("PNG 宽度和高度必须为正数，且乘积应等于像素数")
     nch = {"RGBA": 4, "RGB": 3, "L": 1}[mode]
     ctype = {"RGBA": 6, "RGB": 2, "L": 0}[mode]
     raw = bytearray()
@@ -189,20 +208,35 @@ def encode_png(width, height, pixels, mode="RGBA"):
 def decode_bmp(data):
     if data[:2] != b"BM":
         raise ToolError("不是 BMP 文件")
+    if len(data) < 54:
+        raise ToolError("BMP 文件头不完整")
     off = struct.unpack("<I", data[10:14])[0]
     hsize = struct.unpack("<I", data[14:18])[0]
+    if not 40 <= hsize <= off - 14:
+        raise ToolError("BMP 不支持该 DIB 文件头或头部不完整")
     w, h = struct.unpack("<ii", data[18:26])
     bpp = struct.unpack("<H", data[28:30])[0]
     comp = struct.unpack("<I", data[30:34])[0]
-    if comp not in (0, 3):
-        raise ToolError("不支持压缩的 BMP")
+    if bpp not in (1, 4, 8, 24, 32) or (comp != 0 and (comp, bpp) != (3, 32)):
+        raise ToolError("不支持该 BMP 位深（%d）或压缩类型（%d）" % (bpp, comp))
     top_down = h < 0
     h = abs(h)
+    if w <= 0 or not 0 < w * h <= MAX_PIXELS:
+        raise ToolError("BMP 图片尺寸无效或太大（%d × %d）" % (w, h))
+    masks = None
+    if comp == 3:
+        if off < 66 or len(data) < 66 or (hsize >= 56 and len(data) < 70):
+            raise ToolError("BMP 缺少位字段颜色掩码")
+        rgb = struct.unpack_from("<III", data, 54)
+        alpha = struct.unpack_from("<I", data, 66)[0] if hsize >= 56 else 0
+        masks = _bmp_masks(rgb, alpha)
     palette = []
     if bpp <= 8:
         pal = data[14 + hsize:off]
         palette = [(pal[i + 2], pal[i + 1], pal[i], 255) for i in range(0, len(pal) - 3, 4)]
     row_bytes = (w * bpp + 31) // 32 * 4
+    if off + row_bytes * h > len(data):
+        raise ToolError("BMP 像素数据不完整")
     pixels = [None] * (w * h)
     for y in range(h):
         row = data[off + y * row_bytes:off + (y + 1) * row_bytes]
@@ -211,24 +245,42 @@ def decode_bmp(data):
             if bpp == 24:
                 b, g, r = row[3 * x:3 * x + 3]
                 p = (r, g, b, 255)
+            elif bpp == 32 and masks is not None:
+                value = struct.unpack_from("<I", row, 4 * x)[0]
+                p = tuple((((value & mask) >> shift) * 255 + high // 2) // high if mask else 255
+                          for mask, shift, high in masks)
             elif bpp == 32:
-                b, g, r, a = row[4 * x:4 * x + 4]
-                p = (r, g, b, 255 if comp == 0 else a)
-            elif bpp == 8:
-                p = palette[row[x]]
-            elif bpp in (1, 4):
+                b, g, r, _ = row[4 * x:4 * x + 4]
+                p = (r, g, b, 255)
+            else:
                 per = 8 // bpp
                 v = (row[x // per] >> (8 - bpp * (x % per + 1))) & ((1 << bpp) - 1)
+                if v >= len(palette):
+                    raise ToolError("BMP 像素的调色板索引超出范围")
                 p = palette[v]
-            else:
-                raise ToolError("不支持 %d 位 BMP" % bpp)
             pixels[yy * w + x] = p
     return Image(w, h, pixels, "BMP", {"位深": bpp, "像素数据偏移": off})
 
 
+def _bmp_masks(rgb, alpha):
+    masks, used = [], 0
+    if not all(rgb):
+        raise ToolError("BMP 的 RGB 掩码不能为空")
+    for mask in (*rgb, alpha):
+        shift = (mask & -mask).bit_length() - 1 if mask else 0
+        high = mask >> shift
+        if mask & used or high & (high + 1):
+            raise ToolError("BMP 颜色掩码必须连续且互不重叠")
+        used |= mask
+        masks.append((mask, shift, high))
+    return masks
+
+
 # ================================================================ GIF
 
-def _lzw_decode(data, min_size):
+def _lzw_decode(data, min_size, expected):
+    if not 2 <= min_size <= 8:
+        raise ToolError("GIF LZW 初始码宽必须是 2～8 位")
     clear, end = 1 << min_size, (1 << min_size) + 1
     size = min_size + 1
     table = [bytes([i]) for i in range(clear)] + [b"", b""]
@@ -247,79 +299,120 @@ def _lzw_decode(data, min_size):
             prev = None
             continue
         if code == end:
-            break
+            if len(out) != expected:
+                raise ToolError("GIF LZW 解出的像素数与帧尺寸不符")
+            return bytes(out)
         if code < len(table):
             entry = table[code]
-            if prev is not None:
-                table.append(prev + entry[:1])
-        elif prev is not None:
+        elif code == len(table) and prev is not None and len(table) < 4096:
             entry = prev + prev[:1]
-            table.append(entry)
         else:
-            break
+            raise ToolError("GIF LZW 字典索引无效")
+        if prev is not None and len(table) < 4096:
+            table.append(prev + entry[:1])
         out += entry
+        if len(out) > expected:
+            raise ToolError("GIF LZW 解出的像素数超过帧尺寸")
         prev = entry
         if len(table) == (1 << size) and size < 12:
             size += 1
-    return bytes(out)
+    raise ToolError("GIF LZW 缺少结束码")
+
+
+def _gif_subblocks(data, pos):
+    blocks = bytearray()
+    while pos < len(data):
+        count = data[pos]
+        pos += 1
+        if count == 0:
+            return blocks, pos
+        if pos + count > len(data):
+            break
+        blocks += data[pos:pos + count]
+        pos += count
+    raise ToolError("GIF 数据子块不完整")
+
+
+def _gif_palette(data, pos, flags):
+    end = pos + 3 * (2 << (flags & 7))
+    if end > len(data):
+        raise ToolError("GIF 颜色表不完整")
+    return [tuple(data[i:i + 3]) for i in range(pos, end, 3)], end
 
 
 def decode_gif(data):
-    if data[:3] != b"GIF":
-        raise ToolError("不是 GIF 文件")
+    if len(data) < 13 or data[:6] not in (b"GIF87a", b"GIF89a"):
+        raise ToolError("不是完整的 GIF 文件头")
     w, h, flags, bg = struct.unpack("<HHBB", data[6:12])
+    if not 0 < w * h <= MAX_PIXELS:
+        raise ToolError("GIF 图片尺寸无效或太大（%d × %d）" % (w, h))
     i = 13
     gct = []
     if flags & 0x80:
-        n = 2 << (flags & 7)
-        gct = [tuple(data[i + 3 * k:i + 3 * k + 3]) for k in range(n)]
-        i += 3 * n
-    canvas = [(0, 0, 0, 0)] * (w * h)
-    frames, delay, transp = [], 0, None
+        gct, i = _gif_palette(data, i, flags)
+    background = gct[bg] + (255,) if bg < len(gct) else (0, 0, 0, 0)
+    canvas = None
+    frames, delay, transp, disposal = [], 0, None, 0
+    first_transparency = None
     while i < len(data):
         b = data[i]
         if b == 0x21:                                            # 扩展块
+            if i + 1 >= len(data):
+                raise ToolError("GIF 扩展块不完整")
             label = data[i + 1]
-            i += 2
-            blocks = bytearray()
-            while data[i]:
-                blocks += data[i + 1:i + 1 + data[i]]
-                i += 1 + data[i]
-            i += 1
-            if label == 0xF9 and len(blocks) >= 4:
-                delay = struct.unpack("<H", bytes(blocks[1:3]))[0]
+            blocks, i = _gif_subblocks(data, i + 2)
+            if label == 0xF9:
+                if len(blocks) != 4:
+                    raise ToolError("GIF 图形控制扩展长度无效")
+                delay = struct.unpack_from("<H", blocks, 1)[0]
                 transp = blocks[3] if blocks[0] & 1 else None
+                disposal = (blocks[0] >> 2) & 7
+            elif label == 0x01:                                  # 图形控制扩展也可以应用于纯文本块
+                delay, transp, disposal = 0, None, 0
         elif b == 0x2C:                                          # 图像
+            if i + 10 > len(data):
+                raise ToolError("GIF 图像描述块不完整")
             fx, fy, fw, fh, fl = struct.unpack("<HHHHB", data[i + 1:i + 10])
             i += 10
+            if not fw or not fh or fx + fw > w or fy + fh > h:
+                raise ToolError("GIF 帧尺寸超出逻辑画布")
             pal = gct
             if fl & 0x80:
-                n = 2 << (fl & 7)
-                pal = [tuple(data[i + 3 * k:i + 3 * k + 3]) for k in range(n)]
-                i += 3 * n
+                pal, i = _gif_palette(data, i, fl)
+            if i >= len(data) or not pal or (transp is not None and transp >= len(pal)):
+                raise ToolError("GIF 帧缺少图像数据或有效颜色表")
             min_size = data[i]
-            i += 1
-            blocks = bytearray()
-            while i < len(data) and data[i]:
-                blocks += data[i + 1:i + 1 + data[i]]
-                i += 1 + data[i]
-            i += 1
-            idx = _lzw_decode(bytes(blocks), min_size)
+            blocks, i = _gif_subblocks(data, i + 1)
+            idx = _lzw_decode(blocks, min_size, fw * fh)
+            if canvas is None:
+                first_transparency = transp
+                fill = background if transp is None else pal[transp] + (0,)
+                canvas = [fill] * (w * h)
             rows = list(range(fh))
             if fl & 0x40:                                        # 隔行
                 rows = list(range(0, fh, 8)) + list(range(4, fh, 8)) + list(range(2, fh, 4)) + list(range(1, fh, 2))
-            canvas = list(canvas)
-            for k, ci in enumerate(idx[:fw * fh]):
-                if ci == transp or ci >= len(pal):
+            rendered = list(canvas)
+            for k, ci in enumerate(idx):
+                if ci >= len(pal):
+                    raise ToolError("GIF 像素的颜色表索引超出范围")
+                if ci == transp:
                     continue
                 y = fy + rows[k // fw]
                 x = fx + k % fw
-                if x < w and y < h:
-                    canvas[y * w + x] = pal[ci] + (255,)
-            frame = Image(w, h, canvas, "GIF", {"停留时间（1/100 秒）": delay})
+                rendered[y * w + x] = pal[ci] + (255,)
+            frame = Image(w, h, rendered, "GIF", {"停留时间（1/100 秒）": delay})
             frame.delay = delay
             frames.append(frame)
-            delay, transp = 0, None
+            if disposal == 2:
+                transparent = first_transparency if first_transparency is not None else transp
+                fill = pal[transparent] + (0,) if transparent is not None and transparent < len(pal) else background
+                canvas = list(rendered)
+                for y in range(fy, fy + fh):
+                    start = y * w + fx
+                    canvas[start:start + fw] = [fill] * fw
+            elif disposal != 3:
+                canvas = rendered
+            delay, transp, disposal = 0, None, 0
         elif b == 0x3B:
             break
         else:

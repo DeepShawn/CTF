@@ -9,6 +9,33 @@ from ..util import fields
 
 # ---------------------------------------------------------------- Unicode 转义
 
+_UNICODE_NOTATION = re.compile(
+    r"(?P<utf16>(?:\\u[0-9a-fA-F]{4})+)"
+    r"|\\U(?P<long>[0-9a-fA-F]{8})|\\x(?P<byte>[0-9a-fA-F]{2})"
+    r"|[Uu]\+(?P<point>[0-9a-fA-F]{4,6})(?![0-9a-fA-F]) ?"
+    r"|&#(?:[xX](?P<hex>[0-9a-fA-F]+)|(?P<decimal>[0-9]+));?"
+    r"|&[A-Za-z][A-Za-z0-9]{0,31};?"
+)
+
+
+def _decode_notation(match):
+    if match["utf16"]:
+        escaped = match[0].encode("ascii").decode("unicode_escape")
+        try:
+            return escaped.encode("utf-16", "surrogatepass").decode("utf-16")
+        except UnicodeDecodeError:
+            raise ToolError("Unicode 转义中的 UTF-16 代理项未正确配对") from None
+    group = match.lastgroup
+    if group is None:
+        return html.unescape(match[0])
+    try:
+        value = int(match[group], 10 if group == "decimal" else 16)
+        if 0xD800 <= value <= 0xDFFF:
+            raise ValueError
+        return chr(value)
+    except ValueError:
+        raise ToolError("无效的 Unicode 码点：%s" % match[0][:32]) from None
+
 
 @tool(
     "encoding.unicode", "Unicode 转义", "encoding", "1.1",
@@ -23,6 +50,7 @@ from ..util import fields
     | `U+5E93` | 文档中的标准写法 |
 
     超过 U+FFFF 的字符（如表情符号）在 `\\u` 写法中会拆成两个“代理对”，如 `\\ud83d\\ude00`。
+    数字转义按 Unicode 码点还原。若需要浏览器处理 HTML 实体的规则，请使用“HTML 实体”工具。
     """,
     inputs=[text_input(placeholder="\\u0066\\u006c\\u0061\\u0067")],
     options=[mode(default="解码"),
@@ -47,16 +75,11 @@ def unicode_tool(text, mode="解码", style="\\uXXXX", ascii_too=True):
                 out.append("&#%d;" % ord(c))
             else:
                 out.append("U+%04X " % ord(c))
-        return "".join(out).strip()
+        if style == "U+XXXX" and text and (ascii_too or ord(text[-1]) >= 128):
+            out[-1] = out[-1][:-1]
+        return "".join(out)
 
-    def u_esc(m):
-        return m.group(0).encode("ascii").decode("unicode_escape")
-
-    s = re.sub(r"(?:\\u[0-9a-fA-F]{4})+", lambda m: m.group(0).encode("ascii").decode("unicode_escape")
-               .encode("utf-16", "surrogatepass").decode("utf-16"), text)
-    s = re.sub(r"\\U[0-9a-fA-F]{8}|\\x[0-9a-fA-F]{2}", u_esc, s)
-    s = re.sub(r"[Uu]\+([0-9a-fA-F]{4,6})\s?", lambda m: chr(int(m.group(1), 16)), s)
-    return html.unescape(s)
+    return _UNICODE_NOTATION.sub(_decode_notation, text)
 
 
 # ---------------------------------------------------------------- HTML 实体
@@ -205,19 +228,22 @@ def corevalues_decode(text):
     digits, i = [], 0
     while i < len(idx):
         v = idx[i]
-        if v == 10:
-            digits.append(10 + idx[i + 1])
-            i += 2
-        elif v == 11:
-            digits.append(idx[i + 1] + 6)
-            i += 2
-        else:
+        if v < 10:
             digits.append(v)
             i += 1
+            continue
+        followers = range(6) if v == 10 else range(4, 10)
+        if i + 1 >= len(idx) or idx[i + 1] not in followers:
+            raise ToolError("第 %d 个词“%s”后缺少有效的配对词" % (i + 1, WORDS[v]))
+        digits.append(idx[i + 1] + (10 if v == 10 else 6))
+        i += 2
     hexs = "".join("%X" % d for d in digits)
     if len(hexs) % 2:
         raise ToolError("解出的十六进制位数为奇数，内容可能不完整")
-    return bytes.fromhex(hexs).decode("utf-8", "replace")
+    try:
+        return bytes.fromhex(hexs).decode("utf-8")
+    except UnicodeDecodeError:
+        raise ToolError("解出的字节不是有效的 UTF-8 文本") from None
 
 
 @tool(

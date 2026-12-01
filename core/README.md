@@ -53,7 +53,7 @@ cd core
 python3 -m unittest discover -s tests -v
 ```
 
-测试包括 RFC 4648、NIST 等标准测试向量，每个工具的示例，以及全部编码工具的“编码 → 解码”往返测试。持续集成在 Python 3.8、3.13、3.14 上运行。
+测试包括 RFC 4648、NIST 和 ITU-R M.1677-1 等规范向量、工具示例及编码往返测试。`tests/test_recheck.py` 保存了 Bitcoin Core Base58 和 Base92 上游向量，并覆盖码表、图像、归档和抓包格式的边界。持续集成在 Python 3.8、3.13、3.14 上运行。
 
 ## 新增工具
 

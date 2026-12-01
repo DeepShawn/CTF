@@ -18,10 +18,12 @@ def egcd(a, b):
         q, a, b = a // b, b, a % b
         x0, x1 = x1, x0 - q * x1
         y0, y1 = y1, y0 - q * y1
-    return a, x0, y0
+    return (-a, -x0, -y0) if a < 0 else (a, x0, y0)
 
 
 def invert(a, m):
+    if m < 1:
+        raise ToolError("模数必须为正整数")
     g, x, _ = egcd(a % m, m)
     if g != 1:
         raise ToolError("%s 与 %s 不互素（最大公因数为 %s），没有模逆" % (short(a), short(m), short(g)))
@@ -30,8 +32,13 @@ def invert(a, m):
 
 def crt(remainders, moduli):
     """中国剩余定理：求 x ≡ r_i (mod m_i)。模数不必两两互素，但需要相容。返回 (x, M)。"""
+    remainders, moduli = tuple(remainders), tuple(moduli)
+    if len(remainders) != len(moduli):
+        raise ToolError("余数和模数必须一一配对")
     x, m = 0, 1
     for r, mi in zip(remainders, moduli):
+        if mi < 1:
+            raise ToolError("模数必须为正整数")
         g, p, _ = egcd(m, mi)
         if (r - x) % g:
             raise ToolError("同余方程组无解：模数 %s 与 %s 不互素且余数不相容" % (short(m), short(mi)))
@@ -43,6 +50,8 @@ def crt(remainders, moduli):
 
 def iroot(x, k):
     """整数 k 次方根，返回 (根, 是否恰好开尽)。用牛顿迭代，几千位的大数也很快。"""
+    if k < 1:
+        raise ToolError("开方次数必须为正整数")
     if x < 0:
         raise ToolError("不能对负数开方")
     if x < 2:
@@ -272,13 +281,16 @@ def numtheory_tool(text, op=OPS[0], k=2):
         a, b = nums[:2]
         g, x, y = egcd(a, b)
         return fields([["gcd(a, b)", g], ["x", x], ["y", y], ["验证", "a·x + b·y = %s" % short(a * x + b * y)],
-                       ["lcm(a, b)", a // g * b if g else 0]])
+                       ["lcm(a, b)", abs(a // g * b) if g else 0]])
     if op == "模逆":
         a, m = nums[:2]
         return fields([["a⁻¹ mod m", invert(a, m)]])
     if op == "模幂":
         a, b, m = nums[:3]
-        return fields([["aᵇ mod m", pow(a, b, m)]] + int_info(pow(a, b, m))[1:])
+        if m < 1:
+            raise ToolError("模数必须为正整数")
+        result = pow(a, b, m) if b >= 0 else pow(invert(a, m), -b, m)
+        return fields([["aᵇ mod m", result]] + int_info(result)[1:])
     if op == "中国剩余定理":
         if len(nums) % 2 or not nums:
             raise ToolError("按“余数、模数”成对输入，每行一个数")

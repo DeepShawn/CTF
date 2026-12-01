@@ -72,12 +72,7 @@ def zerowidth_tool(text, action="解码"):
             data = bits_to_text(bits)
             results.append(["%s=0, %s=1" % (name.get(zero, "?")[:6], name.get(one, "?")[:6]), show(data)])
     elif len(uniq) >= 3:
-        order = {c: i for i, c in enumerate(uniq)}
-        base = len(uniq)
-        val = 0
-        for c in zw:
-            val = val * base + order[c]
-        results.append(["按 %d 进制" % base, "（多进制编码，需结合题目判断，原始序列如下）"])
+        out.append(fields([["前 200 个零宽码点", " ".join("U+%04X" % ord(c) for c in zw[:200])]]))
     if results:
         out.append(table(["解码方式", "结果"], results))
     return out
@@ -87,10 +82,8 @@ def zerowidth_tool(text, action="解码"):
     "stego.whitespace", "空白字符隐写", "stego", "2.4.0",
     summary="解码行尾用空格 / 制表符（SNOW 风格）隐藏的信息",
     principle="""
-    SNOW 工具把信息藏在**每行末尾的空格和制表符**里：空格代表 0、制表符代表 1（或反过来），
-    每 8 位拼成一个字节。文本正常显示，只是行尾多了些看不见的空白。
-
-    本工具提取每行的行尾空白，按“空格=0、Tab=1”尝试解码。
+    本工具检查**每行末尾的空格和制表符**。空格代表 0、制表符代表 1（或反过来），
+    每 8 位拼成一个字节，剩余不足 8 位会保留在二进制预览里。
     """,
     inputs=[text_input("含行尾空白的文本")],
     options=[field("space", "segmented", "空格代表", default="0", choices=["0", "1"])],
@@ -98,13 +91,8 @@ def zerowidth_tool(text, action="解码"):
     live=False,
 )
 def whitespace_tool(text, space="0"):
-    tail = ""
-    for line in text.split("\n"):
-        m = re.search(r"[ \t]+$", line)
-        if m:
-            tail += m.group(0)
-    if not tail.strip("\t "):
-        tail = re.sub(r"[^ \t]", "", text)              # 退而求其次：取全部空白
+    tails = (re.search(r"[ \t]+$", line) for line in text.splitlines())
+    tail = "".join(m.group(0) for m in tails if m)
     if not tail:
         return "没有找到行尾空白。"
     zero = " " if space == "0" else "\t"
@@ -147,6 +135,7 @@ def homoglyph_tool(text):
             rows.append([i, c, "U+%04X" % ord(c), name, like or "可疑"])
     if not rows:
         return "没有发现可疑的同形字。文本中的非 ASCII 字符可能是正常的中文或符号。"
-    ascii_version = "".join(c if ord(c) < 128 else "?" for c in text)
+    flagged = {r[0] for r in rows}
+    ascii_version = "".join("?" if i in flagged else c for i, c in enumerate(text))
     return [table(["位置", "字符", "码点", "Unicode 名称", "疑似替换"], rows),
             fields([["把可疑字符标成 ?", ascii_version]])]

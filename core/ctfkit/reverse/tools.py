@@ -3,6 +3,7 @@
 import re
 import struct
 
+from ..forensics.files import PYC_MAGIC
 from ..registry import ToolError, field, tool
 from ..util import fields, table
 
@@ -107,16 +108,23 @@ def parse_elf(data):
 
 
 def parse_pe(data):
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        raise ToolError("PE 缺少完整的 DOS 文件头")
     pe = struct.unpack("<I", data[0x3c:0x40])[0]
-    if data[pe:pe + 4] != b"PE\0\0":
+    if pe + 24 > len(data) or data[pe:pe + 4] != b"PE\0\0":
         raise ToolError("不是有效的 PE 文件")
     machine, nsec = struct.unpack("<HH", data[pe + 4:pe + 8])
+    opt_size = struct.unpack_from("<H", data, pe + 20)[0]
     opt = pe + 24
+    secbase = opt + opt_size
+    if opt_size < 20 or secbase + nsec * 40 > len(data):
+        raise ToolError("PE 的可选头或节表不完整")
     magic = struct.unpack("<H", data[opt:opt + 2])[0]
+    if magic not in (0x10B, 0x20B):
+        raise ToolError("未知 PE 可选头格式 0x%x" % magic)
     is64 = magic == 0x20b
     entry = struct.unpack("<I", data[opt + 16:opt + 20])[0]
     machines = {0x8664: "x86-64", 0x14c: "x86", 0xaa64: "ARM64", 0x1c0: "ARM"}
-    secbase = opt + (240 if is64 else 224)
     sections = []
     for i in range(min(nsec, 40)):
         base = secbase + i * 40
@@ -162,18 +170,11 @@ def fileinfo_tool(file=b""):
 
 # ---------------------------------------------------------------- pyc 版本
 
-PYC_MAGIC = {
-    b"\x03\xf3": "2.7", b"\xee\x0c": "3.4", b"\x16\x0d": "3.5", b"\x17\x0d": "3.5.3+", b"\x33\x0d": "3.6",
-    b"\x42\x0d": "3.7", b"\x55\x0d": "3.8", b"\x61\x0d": "3.9", b"\x6f\x0d": "3.10", b"\xa7\x0d": "3.11",
-    b"\xcb\x0d": "3.12", b"\xf3\x0d": "3.13",
-}
-
-
 @tool(
     "reverse.pyc", "pyc 文件识别", "reverse", "5",
     summary="识别 Python 字节码文件的版本，给出反编译命令",
     principle="""
-    `.pyc` 是 Python 编译后的字节码。开头 2 字节的魔数决定 Python 版本，必须用对应版本的工具反编译：
+    `.pyc` 是 Python 编译后的字节码。文件开头是两字节版本值和 `0d 0a`，反编译时需要选择支持该版本的工具：
 
     - Python 3.8 及以下：`uncompyle6`；
     - 较新版本：`decompyle3`、`pycdc`（C++ 写的，支持到 3.12）。
@@ -188,11 +189,16 @@ def pyc_tool(file=b""):
     if not file:
         raise ToolError("请上传 .pyc 文件")
     magic = file[:2]
-    ver = PYC_MAGIC.get(magic, "未知")
+    ver = PYC_MAGIC.get(magic, "未知") if file[2:4] == b"\r\n" else "未知"
     rows = [["魔数", file[:4].hex()], ["Python 版本", ver]]
     if ver != "未知":
-        tool_name = "uncompyle6" if ver <= "3.8" else "pycdc 或 decompyle3"
-        rows.append(["反编译命令", "%s file.pyc" % tool_name])
+        version = tuple(map(int, ver.split(".")[:2]))
+        if version <= (3, 8):
+            rows.append(["反编译命令", "uncompyle6 file.pyc"])
+        elif version <= (3, 12):
+            rows.append(["反编译命令", "pycdc file.pyc（先确认所用版本支持此字节码）"])
+        else:
+            rows.append(["提示", "请先确认反编译工具支持 Python %s 字节码" % ver])
         rows.append(["在线", "可用 pydisasm 查看字节码"])
     else:
         rows.append(["提示", "魔数可能被修改。常见：55 0d=3.8，61 0d=3.9，6f 0d=3.10，a7 0d=3.11"])
@@ -204,7 +210,8 @@ def pyc_tool(file=b""):
 ASM = {
     "寄存器（x86-64）": [["rax", "返回值 / 累加器"], ["rdi, rsi, rdx, rcx, r8, r9", "函数前 6 个参数（System V）"],
                     ["rsp", "栈顶指针"], ["rbp", "栈基址"], ["rip", "指令指针"]],
-    "调用约定": [["Linux x64", "参数：rdi rsi rdx rcx r8 r9，返回：rax，系统调用号：rax"],
+    "调用约定": [["Linux x64 函数", "参数：rdi rsi rdx rcx r8 r9，返回：rax"],
+             ["Linux x64 系统调用", "调用号：rax，参数：rdi rsi rdx r10 r8 r9，返回：rax"],
              ["Windows x64", "参数：rcx rdx r8 r9，返回：rax"],
              ["x86 cdecl", "参数全部压栈（从右到左），调用者清栈"]],
     "常用指令": [["mov a, b", "a = b"], ["lea a, [b]", "a = b 的地址"], ["push / pop", "压栈 / 出栈"],

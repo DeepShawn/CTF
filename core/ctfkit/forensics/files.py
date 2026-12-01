@@ -6,6 +6,18 @@ import zlib
 from ..registry import ToolError, field, tool
 from ..util import fields, file_out, find_flags, table
 
+# CPython 各正式版本的两字节魔数，尾随的 CRLF 另行检查。
+PYC_MAGIC = {
+    b"\x03\xf3": "2.7", b"\xee\x0c": "3.4", b"\x16\x0d": "3.5", b"\x17\x0d": "3.5.3+", b"\x33\x0d": "3.6",
+    b"\x42\x0d": "3.7", b"\x55\x0d": "3.8", b"\x61\x0d": "3.9", b"\x6f\x0d": "3.10", b"\xa7\x0d": "3.11",
+    b"\xcb\x0d": "3.12", b"\xf3\x0d": "3.13", b"\x2b\x0e": "3.14",
+}
+
+PCAP_MAGIC = {
+    b"\xd4\xc3\xb2\xa1": ("<", 10 ** 6), b"\xa1\xb2\xc3\xd4": (">", 10 ** 6),
+    b"\x4d\x3c\xb2\xa1": ("<", 10 ** 9), b"\xa1\xb2\x3c\x4d": (">", 10 ** 9),
+}
+
 # (文件头, 类型, 扩展名, 文件尾)。文件尾用于分离时确定结束位置
 SIGNATURES = [
     (b"\x89PNG\r\n\x1a\n", "PNG 图片", "png", b"IEND\xaeB`\x82"),
@@ -36,8 +48,6 @@ SIGNATURES = [
     (b"\x00\x00\x00\x18ftyp", "MP4 视频", "mp4", None),
     (b"\x00\x00\x00\x20ftyp", "MP4 视频", "mp4", None),
     (b"\x1a\x45\xdf\xa3", "MKV / WEBM 视频", "mkv", None),
-    (b"\xd4\xc3\xb2\xa1", "pcap 抓包文件", "pcap", None),
-    (b"\xa1\xb2\xc3\xd4", "pcap 抓包文件（大端）", "pcap", None),
     (b"\x0a\x0d\x0d\x0a", "pcapng 抓包文件", "pcapng", None),
     (b"SQLite format 3\x00", "SQLite 数据库", "sqlite", None),
     (b"-----BEGIN", "PEM 证书 / 密钥", "pem", None),
@@ -46,17 +56,13 @@ SIGNATURES = [
     (b"MM\x00*", "TIFF 图片", "tif", None),
     (b"8BPS", "Photoshop PSD", "psd", None),
     (b"wOFF", "WOFF 字体", "woff", None),
-    (b"\x03\xf3\x0d\x0a", "Python 2.7 字节码（.pyc）", "pyc", None),
-    (b"\x55\x0d\x0d\x0a", "Python 3.8 字节码（.pyc）", "pyc", None),
-    (b"\x61\x0d\x0d\x0a", "Python 3.9 字节码（.pyc）", "pyc", None),
-    (b"\x6f\x0d\x0d\x0a", "Python 3.10 字节码（.pyc）", "pyc", None),
-    (b"\xa7\x0d\x0d\x0a", "Python 3.11 字节码（.pyc）", "pyc", None),
-    (b"\xcb\x0d\x0d\x0a", "Python 3.12 字节码（.pyc）", "pyc", None),
     (b"<?xml", "XML 文本", "xml", None),
     (b"<!DOCTYPE html", "HTML 网页", "html", None),
     (b"<html", "HTML 网页", "html", None),
     (b"#!", "脚本（Shebang）", "sh", None),
     (b"\xef\xbb\xbf", "带 BOM 的 UTF-8 文本", "txt", None),
+] + [(sig, "pcap 抓包文件", "pcap", None) for sig in PCAP_MAGIC] + [
+    (magic + b"\r\n", "Python %s 字节码（.pyc）" % ver, "pyc", None) for magic, ver in PYC_MAGIC.items()
 ]
 
 
@@ -204,6 +210,8 @@ def carve_tool(file=b"", mode="自动", offset="0", length=""):
     if mode == "手动":
         off = parse_int(offset, "偏移")
         ln = parse_int(length, "长度") if length.strip() else len(file) - off
+        if not 0 <= off <= len(file) or not 0 <= ln <= len(file) - off:
+            raise ToolError("偏移和长度必须在 %d 字节的文件范围内" % len(file))
         part = file[off:off + ln]
         kind = identify(part)
         return [fields([["切出", "%d 字节" % len(part)], ["识别结果", kind[0][1] if kind else "未识别"]]),

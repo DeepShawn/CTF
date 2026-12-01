@@ -12,6 +12,8 @@ from .nt import crt, factor, invert, is_prime
 
 class Curve:
     def __init__(self, a, b, p):
+        if p <= 3:
+            raise ToolError("短 Weierstrass 曲线要求 p 大于 3")
         if (4 * a ** 3 + 27 * b ** 2) % p == 0:
             raise ToolError("4a³ + 27b² ≡ 0 (mod p)，这不是一条光滑的椭圆曲线")
         self.a, self.b, self.p = a % p, b % p, p
@@ -23,20 +25,21 @@ class Curve:
         return (y * y - x ** 3 - self.a * x - self.b) % self.p == 0
 
     def neg(self, P):
-        return None if P is None else (P[0], -P[1] % self.p)
+        return None if P is None else (P[0] % self.p, -P[1] % self.p)
 
     def add(self, P, Q):
-        if P is None:
-            return Q
-        if Q is None:
-            return P
         p = self.p
-        if P[0] == Q[0] and (P[1] + Q[1]) % p == 0:
-            return None
-        if P == Q:
+        if P is None:
+            return None if Q is None else (Q[0] % p, Q[1] % p)
+        if Q is None:
+            return (P[0] % p, P[1] % p)
+        dx = (Q[0] - P[0]) % p
+        if dx == 0:
+            if (P[1] + Q[1]) % p == 0:
+                return None
             lam = (3 * P[0] * P[0] + self.a) * invert(2 * P[1], p) % p      # 切线斜率
         else:
-            lam = (Q[1] - P[1]) * invert(Q[0] - P[0], p) % p                # 割线斜率
+            lam = (Q[1] - P[1]) * invert(dx, p) % p                         # 割线斜率
         x = (lam * lam - P[0] - Q[0]) % p
         return x, (lam * (P[0] - x) - P[1]) % p
 

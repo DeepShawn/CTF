@@ -10,16 +10,15 @@ LOWER = string.ascii_lowercase
 
 
 def vigenere(text, key, decrypt=False, variant="维吉尼亚"):
-    ks = [LOWER.index(c) for c in key.lower() if c in LOWER]
+    ks = [LOWER.index(c.lower()) for c in key if c in string.ascii_letters]
     if not ks:
         raise ToolError("密钥中至少要有一个英文字母")
     out, j = [], 0
     for c in text:
-        lower = c.lower()
-        if lower not in LOWER:
+        if c not in string.ascii_letters:
             out.append(c)                           # 非字母原样保留，且不消耗密钥
             continue
-        x, k = LOWER.index(lower), ks[j % len(ks)]
+        x, k = LOWER.index(c.lower()), ks[j % len(ks)]
         j += 1
         if variant == "博福特":                      # Beaufort：加密与解密相同，y = k − x
             y = (k - x) % 26

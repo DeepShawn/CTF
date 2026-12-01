@@ -215,6 +215,28 @@ def base62_tool(text, mode="解码", custom="", input_format="文本"):
 
 # ---------------------------------------------------------------- Base85
 
+def b85decode(text, variant="ASCII85"):
+    s = re.sub(r"\s", "", text)
+    if variant == "ASCII85":
+        if s.startswith("<~"):
+            if not s.endswith("~>"):
+                raise ToolError("ASCII85 缺少 ~> 结束标记")
+            s = s[2:]
+        if s.endswith("~>"):
+            s = s[:-2]
+        tail = s.rsplit("z", 1)[-1]
+        decoder = base64.a85decode
+    else:
+        tail = s
+        decoder = base64.b85decode
+    if len(tail) % 5 == 1:
+        raise ToolError("%s 末组至少需要两个字符" % variant)
+    try:
+        return decoder(s)
+    except ValueError as e:
+        raise ToolError("无法按 %s 解码：%s" % (variant, e)) from None
+
+
 @tool(
     "encoding.base85", "Base85 / ASCII85", "encoding", "1.1.4",
     summary="每 4 字节编码成 5 个字符；有 ASCII85 与 RFC 1924 两种码表",
@@ -241,18 +263,7 @@ def base85_tool(text, mode="解码", variant="ASCII85", input_format="文本"):
         if variant == "ASCII85":
             return base64.a85encode(data, adobe=True).decode("ascii")
         return base64.b85encode(data).decode("ascii")
-    s = text.strip()
-    try:
-        if variant == "ASCII85":
-            s = re.sub(r"\s", "", s)
-            if s.startswith("<~"):
-                s = s[2:]
-            if s.endswith("~>"):
-                s = s[:-2]
-            return show_both(base64.a85decode(s))
-        return show_both(base64.b85decode(re.sub(r"\s", "", s)))
-    except ValueError as e:
-        raise ToolError("无法按 %s 解码：%s" % (variant, e))
+    return show_both(b85decode(text, variant))
 
 
 # ---------------------------------------------------------------- Base91
@@ -285,13 +296,12 @@ def b91encode(data):
 
 
 def b91decode(text):
+    clean = re.sub(r"\s", "", text)
     v = -1
     b = n = 0
     out = bytearray()
-    for c in text:
+    for c in clean:
         if c not in B91:
-            if c.isspace():
-                continue
             raise ToolError("包含码表以外的字符：%s" % c)
         d = B91.index(c)
         if v < 0:
@@ -305,8 +315,10 @@ def b91decode(text):
                 b >>= 8
                 n -= 8
             v = -1
-    if v + 1:
+    if v >= 0:
         out.append((b | v << n) & 255)
+    if b91encode(out) != clean:
+        raise ToolError("Base91 长度或末尾的位无效")
     return bytes(out)
 
 
@@ -353,38 +365,44 @@ def _b92ord(c):
 def b92encode(data):
     if not data:
         return "~"
-    bits = "".join("{:08b}".format(b) for b in data)
+    value = bits = 0
     out = []
-    while len(bits) >= 13:
-        v = int(bits[:13], 2)
-        out.append(_b92chr(v // 91) + _b92chr(v % 91))
-        bits = bits[13:]
-    if bits:
-        if len(bits) < 7:
-            v = int(bits.ljust(6, "0"), 2)
-            out.append(_b92chr(v))
-        else:
-            v = int(bits.ljust(13, "0"), 2)
+    for byte in data:
+        value = (value << 8) | byte
+        bits += 8
+        if bits >= 13:
+            bits -= 13
+            v = value >> bits
             out.append(_b92chr(v // 91) + _b92chr(v % 91))
+            value &= (1 << bits) - 1
+    if 0 < bits <= 6:
+        out.append(_b92chr(value << (6 - bits)))
+    elif bits:
+        v = value << (13 - bits)
+        out.append(_b92chr(v // 91) + _b92chr(v % 91))
     return "".join(out)
 
 
 def b92decode(text):
     s = re.sub(r"\s", "", text)
-    if s == "~":
+    if s in ("", "~"):
         return b""
-    bits = ""
+    value = bits = 0
     out = bytearray()
-    for i in range(len(s) // 2):
-        bits += "{:013b}".format(_b92ord(s[2 * i]) * 91 + _b92ord(s[2 * i + 1]))
-        while len(bits) >= 8:
-            out.append(int(bits[:8], 2))
-            bits = bits[8:]
-    if len(s) % 2:
-        bits += "{:06b}".format(_b92ord(s[-1]))
-        while len(bits) >= 8:
-            out.append(int(bits[:8], 2))
-            bits = bits[8:]
+    for i in range(0, len(s), 2):
+        v, width = _b92ord(s[i]), 6
+        if i + 1 < len(s):
+            v, width = v * 91 + _b92ord(s[i + 1]), 13
+        if v >= 1 << width:
+            raise ToolError("Base92 第 %d 组超出 %d 位表示范围" % (i // 2 + 1, width))
+        value = (value << width) | v
+        bits += width
+        while bits >= 8:
+            bits -= 8
+            out.append(value >> bits)
+            value &= (1 << bits) - 1
+    if b92encode(out) != s:
+        raise ToolError("Base92 长度或末尾的补零位无效")
     return bytes(out)
 
 

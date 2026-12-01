@@ -1,9 +1,11 @@
 """希尔密码与 Playfair 密码（教材 3.1.11 及其他古典密码）。"""
 
+import math
 import re
 import string
 
 from ..registry import ToolError, field, mode, text_input, tool
+from .substitution import _square
 
 LOWER = string.ascii_lowercase
 
@@ -14,25 +16,45 @@ def parse_matrix(text):
     nums = [int(x) for x in re.findall(r"-?\d+", text)]
     if not nums:                                     # 也接受字母形式的密钥，如 "hill"
         nums = [LOWER.index(c) for c in text.lower() if c in LOWER]
-    n = int(round(len(nums) ** 0.5))
+    n = math.isqrt(len(nums))
     if n < 2 or n * n != len(nums):
         raise ToolError("密钥矩阵应为 n × n 个数（n ≥ 2），当前有 %d 个" % len(nums))
     return [nums[i * n:(i + 1) * n] for i in range(n)]
 
 
 def det(m):
-    if len(m) == 1:
-        return m[0][0]
-    return sum((-1) ** j * m[0][j] * det([r[:j] + r[j + 1:] for r in m[1:]]) for j in range(len(m)))
+    """用 Bareiss 消元计算整数行列式，中间运算保持精确整数。"""
+    if not m:
+        return 1
+    rows = [list(row) for row in m]
+    sign = divisor = 1
+    for k in range(len(rows) - 1):
+        pivot_row = next((i for i in range(k, len(rows)) if rows[i][k]), None)
+        if pivot_row is None:
+            return 0
+        if pivot_row != k:
+            rows[k], rows[pivot_row] = rows[pivot_row], rows[k]
+            sign = -sign
+        pivot = rows[k][k]
+        for i in range(k + 1, len(rows)):
+            for j in range(k + 1, len(rows)):
+                rows[i][j] = (rows[i][j] * pivot - rows[i][k] * rows[k][j]) // divisor
+            rows[i][k] = 0
+        divisor = pivot
+    return sign * rows[-1][-1]
+
+
+def _det_inverse(m, mod):
+    d = det(m) % mod
+    try:
+        return pow(d, -1, mod)
+    except ValueError:
+        raise ToolError("密钥矩阵的行列式模 %d 为 %d，矩阵不可逆" % (mod, d)) from None
 
 
 def inverse_mod(m, mod=26):
     """矩阵模逆：伴随矩阵 × 行列式的模逆。"""
-    d = det(m) % mod
-    try:
-        d_inv = pow(d, -1, mod)
-    except ValueError:
-        raise ToolError("密钥矩阵的行列式为 %d，与 26 不互素，矩阵不可逆，无法解密" % d)
+    d_inv = _det_inverse(m, mod)
     n = len(m)
     cof = [[(-1) ** (i + j) * det([r[:j] + r[j + 1:] for k, r in enumerate(m) if k != i]) for j in range(n)]
            for i in range(n)]
@@ -44,13 +66,16 @@ def hill(text, key, decrypt=False, pad="x"):
     if decrypt:
         m = inverse_mod(m)
     else:
-        inverse_mod(m)                               # 加密前先检查可逆，避免得到无法解密的密文
+        _det_inverse(m, 26)                          # 加密只需检查可逆
     n = len(m)
     letters = [LOWER.index(c) for c in text.lower() if c in LOWER]
     if not letters:
         raise ToolError("没有找到英文字母")
-    while len(letters) % n:
-        letters.append(LOWER.index(pad))
+    missing = -len(letters) % n
+    if missing and decrypt:
+        raise ToolError("希尔密文的字母数必须是 %d 的倍数" % n)
+    if missing:
+        letters += [LOWER.index(pad)] * missing
     out = []
     for i in range(0, len(letters), n):
         v = letters[i:i + n]
@@ -85,9 +110,7 @@ def hill_tool(text, mode="解密", key="3 3 2 5"):
 
 
 def playfair_square(key):
-    alphabet = "abcdefghiklmnopqrstuvwxyz"
-    k = "".join(dict.fromkeys(c for c in key.lower().replace("j", "i") if c in alphabet))
-    return k + "".join(c for c in alphabet if c not in k)
+    return _square(key)
 
 
 def playfair_pairs(text):
@@ -138,7 +161,7 @@ def playfair(text, key, decrypt=False):
     2. **同一列**：各取下面的字母（列尾回到列首）；
     3. **不同行列**：两个字母构成矩形的两个对角，换成另外两个对角（行不变，列互换）。
 
-    分组时如果两个字母相同，在中间插入 `x`；字母数为奇数时末尾补 `x`。
+    分组时如果两个字母相同，在中间插入 `x`；字母数为奇数时末尾补 `x`。如果这会产生 `xx`，则改用 `q`。
     所以解密结果中多余的 `x` 需要自己去掉。
     """,
     inputs=[text_input(placeholder="密文")],

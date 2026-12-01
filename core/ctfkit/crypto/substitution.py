@@ -92,7 +92,7 @@ def frequency_tool(text):
         table(["项目", "内容"], [
             ["字母总数", n],
             ["初步猜测的明文", text.lower().translate(str.maketrans(LOWER, "".join(guess[c] for c in LOWER)))[:500]],
-            ["对应替换表（可填入“简单替换”加密模式的替换表）", key],
+            ["对应替换表（可填入“简单替换”解密模式的替换表）", key],
             ["常见短单词", "，".join("%s × %d" % t for t in tops) or "无"],
         ]),
     ]
@@ -185,7 +185,9 @@ def polybius_tool(text, mode="解码", key=""):
                 i = sq.index(c)
                 out.append("%d%d" % (i // 5 + 1, i % 5 + 1))
         return " ".join(out)
-    digits = re.sub(r"[^1-5]", "", text)
+    digits = re.sub(r"[\s,;:/|，；-]", "", text)
+    if re.search(r"[^1-5]", digits):
+        raise ToolError("波利比奥斯密文只使用数字 1～5")
     if len(digits) % 2:
         raise ToolError("数字个数应为偶数（每个字母两位）")
     return "".join(sq[(int(digits[i]) - 1) * 5 + int(digits[i + 1]) - 1] for i in range(0, len(digits), 2))
@@ -226,13 +228,16 @@ def keyboard_tool(text, variant="QWERTY → 字母表"):
         for g in re.finditer(r"(\d)\1*", text):
             s = g.group(0)
             letters = keys.get(s[0])
-            if not letters:
-                raise ToolError("按键 %s 上没有字母" % s[0])
-            out.append(letters[(len(s) - 1) % len(letters)])
+            if not letters or len(s) > len(letters):
+                raise ToolError("“%s”不是有效的按键重复次数" % s)
+            out.append(letters[len(s) - 1])
         return "".join(out)
     if variant == "九宫格（两位数）":
         out = []
-        for a, b in re.findall(r"(\d)(\d)", re.sub(r"\D", "", text)):
+        digits = re.sub(r"\D", "", text)
+        if len(digits) % 2:
+            raise ToolError("每组需要两位数字，末尾少了一位")
+        for a, b in re.findall(r"(\d)(\d)", digits):
             letters = keys.get(a)
             if not letters or not 1 <= int(b) <= len(letters):
                 raise ToolError("“%s%s”不是有效的按键 + 次数" % (a, b))

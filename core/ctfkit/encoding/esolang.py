@@ -23,7 +23,7 @@ def run_bf(code, stdin=b"", max_steps=MAX_STEPS):
         raise ToolError("有 %d 个 [ 没有对应的 ]" % len(stack))
     tape = bytearray(30000)
     ptr = pc = steps = 0
-    inp = list(stdin)
+    inp = iter(stdin)
     out = bytearray()
     while pc < len(code):
         c = code[pc]
@@ -42,7 +42,7 @@ def run_bf(code, stdin=b"", max_steps=MAX_STEPS):
         elif c == ".":
             out.append(tape[ptr])
         elif c == ",":
-            tape[ptr] = inp.pop(0) if inp else 0
+            tape[ptr] = next(inp, 0)
         elif c == "[" and tape[ptr] == 0:
             pc = jump[pc]
         elif c == "]" and tape[ptr] != 0:
@@ -57,14 +57,21 @@ def run_bf(code, stdin=b"", max_steps=MAX_STEPS):
 OOK = {"Ook. Ook?": ">", "Ook? Ook.": "<", "Ook. Ook.": "+", "Ook! Ook!": "-",
        "Ook! Ook.": ".", "Ook. Ook!": ",", "Ook! Ook?": "[", "Ook? Ook!": "]"}
 SHORT_OOK = {k.replace("Ook", "").replace(" ", ""): v for k, v in OOK.items()}
+_OOK_TOKEN = re.compile(r"Ook[.?!]")
 
 
 def ook_to_bf(text):
-    tokens = re.findall(r"Ook[.?!]", text)
-    if tokens:
-        return "".join(OOK.get(tokens[i] + " " + tokens[i + 1], "") for i in range(0, len(tokens) - 1, 2))
-    marks = re.sub(r"[^.?!]", "", text)                    # 简写形式：只有 . ? !
-    return "".join(SHORT_OOK.get(marks[i:i + 2], "") for i in range(0, len(marks) - 1, 2))
+    tokens = _OOK_TOKEN.findall(text)
+    marks = "".join(token[-1] for token in tokens) if tokens else re.sub(r"[^.?!]", "", text)
+    if len(marks) % 2:
+        raise ToolError("Ook! 的符号必须成对，末尾少了一个符号")
+    out = []
+    for i in range(0, len(marks), 2):
+        pair = marks[i:i + 2]
+        if pair not in SHORT_OOK:
+            raise ToolError("第 %d 组“%s”不是有效的 Ook! 指令" % (i // 2 + 1, pair))
+        out.append(SHORT_OOK[pair])
+    return "".join(out)
 
 
 def text_to_bf(data):
@@ -110,6 +117,6 @@ def brainfuck_tool(text, action="执行", stdin=""):
         return text_to_bf(text.encode("utf-8"))
     if action == "Ook! → Brainfuck":
         return ook_to_bf(text)
-    code = ook_to_bf(text) if "Ook" in text else text
+    code = ook_to_bf(text) if _OOK_TOKEN.search(text) else text
     from ..util import show
     return show(run_bf(code, stdin.encode("utf-8")))

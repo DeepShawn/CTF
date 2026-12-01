@@ -47,14 +47,20 @@ def zip_records(data):
 def zip_extract(data, rec):
     """解压一个（未加密的）本地文件记录，返回内容；失败返回 None。"""
     body = data[rec["data_offset"]:rec["data_offset"] + rec["csize"]]
+    if len(body) != rec["csize"]:
+        return None
     try:
         if rec["method"] == 0:
-            return body
-        if rec["method"] == 8:
-            return zlib.decompress(body, -15)
+            plain = body
+        elif rec["method"] == 8:
+            plain = zlib.decompress(body, -15)
+        else:
+            return None
     except zlib.error:
         return None
-    return None
+    if len(plain) != rec["usize"] or zlib.crc32(plain) != rec["crc"]:
+        return None
+    return plain
 
 
 @tool(
@@ -81,11 +87,16 @@ def zip_tool(file=b"", extract=True):
     if not file:
         raise ToolError("请先上传 ZIP 文件")
     local, central, eocd = zip_records(file)
-    if not local and not central:
+    if not local and not central and not eocd:
         raise ToolError("没有找到 ZIP 记录（PK 03 04 / PK 01 02）")
+    directory = {r["local"]: r for r in central}
+    entries = []
     rows = []
     for r in local:
-        c = next((x for x in central if x["local"] == r["offset"]), None)
+        c = directory.get(r["offset"])
+        if c and r["flag"] & 8:
+            r = {**r, "crc": c["crc"], "usize": c["usize"], "csize": c["csize"]}
+        entries.append((r, c))
         enc_l, enc_c = r["flag"] & 1, (c["flag"] & 1) if c else None
         rows.append([r["name"], METHODS.get(r["method"], r["method"]), r["usize"], r["csize"], "%08x" % r["crc"],
                      enc_l, "—" if enc_c is None else enc_c, "是" if r["flag"] & 0x40 or r["method"] == 99 else "否"])
@@ -96,39 +107,36 @@ def zip_tool(file=b"", extract=True):
     for c in central:
         if c["comment"]:
             info.append(["%s 的注释" % c["name"], c["comment"].decode("utf-8", "replace")])
-    suspicious = []
-    for r in local:
-        c = next((x for x in central if x["local"] == r["offset"]), None)
+    repairable, mismatched, verified = [], [], {}
+    for r, c in entries:
         flags = {r["flag"] & 1, (c["flag"] & 1) if c else r["flag"] & 1}
         if 1 in flags:
-            body = file[r["data_offset"]:r["data_offset"] + r["csize"]]
-            plain = None
-            if r["method"] == 8:
-                try:
-                    plain = zlib.decompress(body, -15)
-                except zlib.error:
-                    plain = None
-            elif r["method"] == 0:
-                plain = body
-            if plain is not None and zlib.crc32(plain) & 0xFFFFFFFF == r["crc"]:
-                suspicious.append(r["name"])
+            plain = zip_extract(file, r) if not r["flag"] & 0x40 else None
+            if plain is not None:
+                repairable.append((r, c))
+                verified[r["offset"]] = plain
             elif len(flags) == 2:
-                suspicious.append(r["name"])
-    if suspicious:
-        info.append(["判断", "伪加密：%s 的数据可以直接解压（或两处加密位不一致）" % "、".join(suspicious)])
+                mismatched.append(r["name"])
+    if mismatched:
+        info.append(["加密位不一致", "、".join(mismatched)])
+    if repairable:
+        info.append(["判断", "伪加密：%s 的数据可以解压且通过大小与 CRC32 校验" % "、".join(r["name"] for r, _ in repairable)])
         fixed = bytearray(file)
-        for r in local:
+        for r, c in repairable:
             fixed[r["offset"] + 6] &= 0xFE
-        for c in central:
-            fixed[c["offset"] + 8] &= 0xFE
+            if c:
+                fixed[c["offset"] + 8] &= 0xFE
         out.append(file_out(bytes(fixed), "fixed.zip", "application/zip", "清除加密位后的压缩包"))
     elif any(r["flag"] & 1 for r in local):
         info.append(["判断", "真加密：可以尝试“ZIP 密码爆破”，或在 Docker 中用 bkcrack 做已知明文攻击"])
     if extract:
-        for r in local:
-            if r["flag"] & 1 and r["name"] not in suspicious:
+        for r, c in entries:
+            if r["offset"] in verified:
+                content = verified[r["offset"]]
+            elif r["flag"] & 1 or (c and c["flag"] & 1):
                 continue
-            content = zip_extract(file, r)
+            else:
+                content = zip_extract(file, r)
             if content is not None and not r["name"].endswith("/"):
                 out.append(file_out(content, r["name"].split("/")[-1] or "file", caption="解压：%s" % r["name"]))
                 if len(content) < 2000:

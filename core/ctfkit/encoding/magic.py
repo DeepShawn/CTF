@@ -5,7 +5,6 @@
 对输入尝试全部解码方法，给每个结果打分，分高的继续往下解，最后按分数排序列出“解码路径”。
 """
 
-import base64
 import codecs
 import html
 import quopri
@@ -18,7 +17,7 @@ from . import base as B
 from .esolang import ook_to_bf, run_bf
 from .legacy import UU_TABLE, XX_TABLE, uu_like_decode
 from .morse import REVERSE as MORSE_REVERSE
-from .text import corevalues_decode
+from .text import WORDS, corevalues_decode
 
 
 def _s(data):
@@ -62,9 +61,9 @@ def d_base58(s):
 def d_base85(s):
     t = re.sub(r"\s", "", s)
     if t.startswith("<~") and t.endswith("~>"):
-        return base64.a85decode(t[2:-2])
+        return B.b85decode(t)
     _need(r"[!-u]+", t, 5)
-    return base64.a85decode(t)
+    return B.b85decode(t)
 
 
 def d_base91(s):
@@ -165,10 +164,10 @@ def d_brainfuck(s):
 
 
 def d_corevalues(s):
-    if not re.fullmatch(r"(?:%s)+" % "|".join(re.findall("..", "富强民主文明和谐自由平等公正法治爱国敬业诚信友善")),
-                        re.sub(r"\s", "", s)):
+    clean = re.sub(r"\s", "", s)
+    if any(clean[i:i + 2] not in WORDS for i in range(0, len(clean), 2)):
         raise ValueError
-    return corevalues_decode(s).encode("utf-8")
+    return corevalues_decode(clean).encode("utf-8")
 
 
 DECODERS = [

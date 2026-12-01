@@ -14,7 +14,7 @@ BASES = {"十进制": 10, "十六进制": 16, "八进制": 8, "二进制": 2}
 
 def _parse_numbers(text, base):
     s = text.strip()
-    if base == 2 and re.fullmatch(r"[01\s]+", s) and " " not in s.strip() and len(s) % 8 == 0:
+    if base == 2 and re.fullmatch(r"[01]+", s) and len(s) % 8 == 0:
         parts = [s[i:i + 8] for i in range(0, len(s), 8)]          # 连在一起的 01 串按 8 位切开
     elif base == 16 and re.fullmatch(r"[0-9a-fA-F]+", s) and len(s) % 2 == 0:
         parts = [s[i:i + 2] for i in range(0, len(s), 2)]
@@ -22,12 +22,12 @@ def _parse_numbers(text, base):
         parts = [p for p in re.split(r"[\s,;]+", s) if p]
     out = bytearray()
     for p in parts:
-        p2 = re.sub(r"^(0x|0o|0b|\\x)", "", p, flags=re.I)
+        p2 = p[2:] if base == 16 and p[:2].lower() == "\\x" else p
         try:
             v = int(p2, base)
         except ValueError:
-            raise ToolError("“%s”不是%s数字" % (p, [k for k, b in BASES.items() if b == base][0]))
-        if v > 255:
+            raise ToolError("“%s”不是%s数字" % (p, next(k for k, b in BASES.items() if b == base))) from None
+        if not 0 <= v <= 255:
             raise ToolError("%s 超过了一个字节的范围（0～255）" % p)
         out.append(v)
     return bytes(out)
@@ -141,27 +141,30 @@ def uu_like_encode(data, tbl, name="flag.txt", header=True):
 
 def uu_like_decode(text, tbl):
     lookup = {c: i for i, c in enumerate(tbl)}
-    if tbl is UU_TABLE:
+    if tbl == UU_TABLE:
         lookup[" "] = 0                                     # 旧式 uuencode 用空格表示 0
     out = bytearray()
-    for raw in text.splitlines():
-        line = raw.rstrip("\r\n")
+    for lineno, line in enumerate(text.splitlines(), 1):
         if not line or line.startswith("begin ") or line.strip() == "end":
             continue
         if line[0] not in lookup:
             raise ToolError("无法识别的行：%s" % line[:20])
         count = lookup[line[0]]
-        if count == 0:
-            continue
+        if count > 45:
+            raise ToolError("第 %d 行声明了 %d 字节，每行最多 45 字节" % (lineno, count))
         chars = line[1:]
+        width = ((count + 2) // 3) * 4
+        if len(chars) < (count * 8 + 5) // 6 or chars[width:].strip():
+            raise ToolError("第 %d 行的内容与声明的 %d 字节长度不符" % (lineno, count))
+        chars = chars[:width].ljust(width, tbl[0])
         buf = bytearray()
-        for j in range(0, len(chars) - 3, 4):
+        for j in range(0, width, 4):
             try:
                 n = 0
                 for c in chars[j:j + 4]:
                     n = (n << 6) | lookup[c]
             except KeyError as e:
-                raise ToolError("包含码表以外的字符：%s" % e.args[0])
+                raise ToolError("第 %d 行包含码表以外的字符：%s" % (lineno, e.args[0])) from None
             buf += n.to_bytes(3, "big")
         out += buf[:count]
     return bytes(out)

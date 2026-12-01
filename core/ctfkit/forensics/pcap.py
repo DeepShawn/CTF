@@ -3,12 +3,13 @@
 import struct
 
 from ..registry import ToolError, field, tool
-from ..util import fields, file_out, find_flags, show, table
+from ..util import fields, file_out, find_flags, parse_hex, show, table
+from .files import PCAP_MAGIC, identify
 
 
 def parse_pcap(data):
     """解析 pcap 或 pcapng，返回数据包列表 [(时间戳, 链路层类型, 帧字节)]。"""
-    if data[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4"):
+    if data[:4] in PCAP_MAGIC:
         return _parse_classic(data)
     if data[:4] == b"\x0a\x0d\x0d\x0a":
         return _parse_pcapng(data)
@@ -16,38 +17,85 @@ def parse_pcap(data):
 
 
 def _parse_classic(data):
-    le = data[:4] == b"\xd4\xc3\xb2\xa1"
-    end = "<" if le else ">"
-    linktype = struct.unpack(end + "I", data[20:24])[0]
+    end, divisor = PCAP_MAGIC[data[:4]]
+    if len(data) < 24:
+        raise ToolError("pcap 全局头不完整")
+    linktype = struct.unpack_from(end + "I", data, 20)[0] & 0xFFFF
     pkts, i = [], 24
-    while i + 16 <= len(data):
-        ts, tsu, caplen, origlen = struct.unpack(end + "IIII", data[i:i + 16])
+    while i < len(data):
+        if i + 16 > len(data):
+            raise ToolError("pcap 数据包头不完整（偏移 %d）" % i)
+        ts, fraction, caplen, origlen = struct.unpack_from(end + "IIII", data, i)
         i += 16
-        if i + caplen > len(data) or caplen > 262144:
-            break
-        pkts.append((ts + tsu / 1e6, linktype, data[i:i + caplen]))
+        if i + caplen > len(data) or caplen > origlen or fraction >= divisor:
+            raise ToolError("pcap 数据包长度或时间戳无效（偏移 %d）" % (i - 16))
+        pkts.append((ts + fraction / divisor, linktype, data[i:i + caplen]))
         i += caplen
     return pkts
 
 
+def _interface_options(body, endian):
+    resolution, offset = 10 ** -6, 0
+    i = 8
+    while i + 4 <= len(body):
+        code, length = struct.unpack_from(endian + "HH", body, i)
+        i += 4
+        if code == 0:
+            break
+        if i + length > len(body):
+            raise ToolError("pcapng 接口选项不完整")
+        if code == 9 and length == 1:
+            v = body[i]
+            resolution = (2 if v & 128 else 10) ** -(v & 127)
+        elif code == 14 and length == 8:
+            offset = struct.unpack_from(endian + "q", body, i)[0]
+        i += (length + 3) & ~3
+    return resolution, offset
+
+
 def _parse_pcapng(data):
     pkts, i = [], 0
-    end = "<"
-    linktype = 1
-    while i + 12 <= len(data):
-        btype, blen = struct.unpack(end + "II", data[i:i + 8])
-        if blen < 12 or i + blen > len(data):
-            break
+    end, interfaces = None, []
+    while i < len(data):
+        if i + 12 > len(data):
+            raise ToolError("pcapng 块头不完整（偏移 %d）" % i)
+        if data[i:i + 4] == b"\x0a\x0d\x0d\x0a":
+            end = {b"\x4d\x3c\x2b\x1a": "<", b"\x1a\x2b\x3c\x4d": ">"}.get(data[i + 8:i + 12])
+            interfaces = []
+        if end is None:
+            raise ToolError("pcapng 字节序标记无效")
+        btype, blen = struct.unpack_from(end + "II", data, i)
+        if blen < 12 or blen % 4 or i + blen > len(data):
+            raise ToolError("pcapng 块长度无效（偏移 %d）" % i)
+        if struct.unpack_from(end + "I", data, i + blen - 4)[0] != blen:
+            raise ToolError("pcapng 块的首尾长度不一致（偏移 %d）" % i)
         body = data[i + 8:i + blen - 4]
         if btype == 0x0A0D0D0A:
-            end = "<" if data[i + 8:i + 12] == b"\x4d\x3c\x2b\x1a" else ">"
+            if len(body) < 16:
+                raise ToolError("pcapng 节头不完整")
         elif btype == 1:
-            linktype = struct.unpack(end + "H", body[0:2])[0]
+            if len(body) < 8:
+                raise ToolError("pcapng 接口描述不完整")
+            linktype, _, snaplen = struct.unpack_from(end + "HHI", body)
+            resolution, offset = _interface_options(body, end)
+            interfaces.append((linktype, snaplen, resolution, offset))
         elif btype == 6:
-            caplen = struct.unpack(end + "I", body[12:16])[0]
-            pkts.append((0, linktype, body[20:20 + caplen]))
+            if len(body) < 20:
+                raise ToolError("pcapng 增强数据包头不完整")
+            interface, high, low, caplen, origlen = struct.unpack_from(end + "IIIII", body)
+            if interface >= len(interfaces) or caplen > origlen or 20 + ((caplen + 3) & ~3) > len(body):
+                raise ToolError("pcapng 数据包的接口编号或长度无效")
+            linktype, _, resolution, offset = interfaces[interface]
+            ts = ((high << 32) | low) * resolution + offset
+            pkts.append((ts, linktype, body[20:20 + caplen]))
         elif btype == 3:
-            caplen = struct.unpack(end + "I", body[0:4])[0]
+            if len(body) < 4 or not interfaces:
+                raise ToolError("pcapng 简单数据包缺少有效接口或长度")
+            origlen = struct.unpack_from(end + "I", body)[0]
+            linktype, snaplen, _, _ = interfaces[0]
+            caplen = min(snaplen, origlen) if snaplen else origlen
+            if 4 + ((caplen + 3) & ~3) != len(body):
+                raise ToolError("pcapng 简单数据包长度无效")
             pkts.append((0, linktype, body[4:4 + caplen]))
         i += blen
     return pkts
@@ -64,24 +112,37 @@ def eth_parse(frame, linktype):
             return ("其他", "", "", payload)
     elif linktype == 101:
         payload = frame
-    elif linktype in (113,):
+    elif linktype == 113:
+        if len(frame) < 16:
+            return None
         payload = frame[16:]
+        if frame[14:16] != b"\x08\x00":
+            return ("其他", "", "", payload)
     else:
         return ("链路层%d" % linktype, "", "", frame)
-    if len(payload) < 20:
+    if len(payload) < 20 or payload[0] >> 4 != 4:
         return None
     ihl = (payload[0] & 0xF) * 4
+    total_len = struct.unpack_from(">H", payload, 2)[0]
+    if ihl < 20 or ihl > min(total_len, len(payload)):
+        return None
     proto = payload[9]
     src = ".".join(map(str, payload[12:16]))
     dst = ".".join(map(str, payload[16:20]))
-    seg = payload[ihl:]
+    seg = payload[ihl:total_len]
+    if struct.unpack_from(">H", payload, 6)[0] & 0x1FFF:
+        return ("IP/%d 分片" % proto, src, dst, seg)
     if proto == 6 and len(seg) >= 20:
         sport, dport = struct.unpack(">HH", seg[0:4])
         doff = (seg[12] >> 4) * 4
+        if not 20 <= doff <= len(seg):
+            return None
         return ("TCP", "%s:%d" % (src, sport), "%s:%d" % (dst, dport), seg[doff:])
     if proto == 17 and len(seg) >= 8:
-        sport, dport = struct.unpack(">HH", seg[0:4])
-        return ("UDP", "%s:%d" % (src, sport), "%s:%d" % (dst, dport), seg[8:])
+        sport, dport, length = struct.unpack_from(">HHH", seg)
+        if length < 8:
+            return None
+        return ("UDP", "%s:%d" % (src, sport), "%s:%d" % (dst, dport), seg[8:length])
     if proto == 1:
         return ("ICMP", src, dst, seg[8:] if len(seg) >= 8 else b"")
     return ("IP/%d" % proto, src, dst, seg)
@@ -129,7 +190,7 @@ def pcap_tool(file=b"", view="概览"):
     if view == "DNS":
         rows = []
         for proto, s, d, payload in parsed:
-            if proto == "UDP" and (":53" in d or ":53" in s) and len(payload) > 12:
+            if proto == "UDP" and (d.endswith(":53") or s.endswith(":53")) and len(payload) > 12:
                 name = _dns_name(payload)
                 if name:
                     rows.append([s, d, name])
@@ -139,15 +200,16 @@ def pcap_tool(file=b"", view="概览"):
         return [table(["源", "目的", "查询域名"], rows[:500]),
                 fields([["各域名首段拼接（DNS 隧道常见）", joined[:500]]])]
     if view == "ICMP 载荷":
-        rows, blob = [], bytearray()
+        rows, blob, first_bytes = [], bytearray(), bytearray()
         for proto, s, d, payload in parsed:
             if proto == "ICMP" and payload:
                 rows.append([s, d, len(payload), show(payload[:40])])
                 blob += payload
+                first_bytes.append(payload[0])
         if not rows:
             return "没有找到带载荷的 ICMP 包。"
         return [table(["源", "目的", "载荷长度", "载荷"], rows[:500]),
-                fields([["所有载荷拼接", show(bytes(blob))[:500]], ["每包取首字节", show(bytes(p[0] for p in [pl for *_, pl in [(s, d, payload) for proto, s, d, payload in parsed if proto == "ICMP" and payload]]))[:200]]])]
+                fields([["所有载荷拼接", show(bytes(blob))[:500]], ["每包取首字节", show(bytes(first_bytes))[:200]]])]
     # 搜索 flag / 全部字符串
     import re
     alldata = b"\n".join(p[3] for p in parsed)
@@ -159,14 +221,23 @@ def pcap_tool(file=b"", view="概览"):
 
 
 def _dns_name(payload):
+    if len(payload) < 12 or payload[4:6] == b"\0\0":
+        return ""
     i, parts = 12, []
-    while i < len(payload):
+    visited = set()
+    while i < len(payload) and i not in visited:
+        visited.add(i)
         ln = payload[i]
-        if ln == 0 or ln & 0xC0:
-            break
+        if ln == 0:
+            return ".".join(parts)
+        if ln & 0xC0 == 0xC0 and i + 1 < len(payload):
+            i = (ln & 0x3F) << 8 | payload[i + 1]
+            continue
+        if ln > 63 or i + 1 + ln > len(payload):
+            return ""
         parts.append(payload[i + 1:i + 1 + ln].decode("latin-1", "replace"))
         i += 1 + ln
-    return ".".join(parts)
+    return ""
 
 
 def _http_view(parsed):
@@ -177,7 +248,6 @@ def _http_view(parsed):
             continue
         streams.setdefault((s, d), bytearray()).extend(payload)
     out, rows = [], []
-    from ..forensics.files import identify
     for (s, d), data in streams.items():
         data = bytes(data)
         if data[:4] in (b"GET ", b"POST", b"HEAD", b"PUT ") or data.startswith(b"HTTP/"):
@@ -210,25 +280,33 @@ USB_SHIFT = {"1": "!", "2": "@", "3": "#", "4": "$", "5": "%", "6": "^", "7": "&
 
 def decode_usb_keyboard(reports):
     out = []
+    pressed = set()
+    caps_lock = False
     for r in reports:
         if len(r) < 8:
             continue
-        mod, key = r[0], r[2]
-        if key == 0:
+        keys = dict.fromkeys(r[2:8])
+        if any(k in keys for k in (1, 2, 3)):  # HID rollover / POST fail / undefined
             continue
-        ch = USB_KEYS.get(key)
-        if ch is None:
-            continue
-        shift = mod & 0x22
-        if shift and ch.isalpha():
-            ch = ch.upper()
-        elif shift and ch in USB_SHIFT:
-            ch = USB_SHIFT[ch]
-        if ch == "[BACKSPACE]":
-            if out:
-                out.pop()
-        else:
-            out.append(ch)
+        shift = bool(r[0] & 0x22)
+        for key in keys:
+            if key in pressed:
+                continue
+            if key == 0x39:
+                caps_lock = not caps_lock
+            ch = USB_KEYS.get(key)
+            if ch is None:
+                continue
+            if "a" <= ch <= "z" and shift != caps_lock:
+                ch = ch.upper()
+            elif shift:
+                ch = USB_SHIFT.get(ch, ch)
+            if ch == "[BACKSPACE]":
+                if out:
+                    out.pop()
+            else:
+                out.append(ch)
+        pressed = set(keys)
     return "".join(out)
 
 
@@ -238,8 +316,8 @@ def decode_usb_keyboard(reports):
     principle="""
     USB 键盘、鼠标通过 HID 报文传输按键和移动。题目通常用 `tshark` 把这些报文导出成一列十六进制，交给本工具还原。
 
-    **键盘**：每个报文 8 字节，第 1 字节是修饰键（Shift 等），第 3 字节是按键编码
-    （`0x04`=a、`0x05`=b……）。按编码查表就能还原输入，Shift 决定大小写和符号。
+    **键盘**：每个报文 8 字节，第 1 字节是修饰键，第 3～8 字节是按键编码
+    （`0x04`=a、`0x05`=b……）。用完整报文区分持续按住与再次按下，Shift 和 Caps Lock 决定大小写。
 
     **鼠标**：每个报文第 1 字节是按键，第 2、3 字节是 X、Y 的相对移动量（有符号）。
     把每一步累加画成轨迹图，常常画出 flag。
@@ -247,18 +325,19 @@ def decode_usb_keyboard(reports):
     **导出方法**：`tshark -r usb.pcap -T fields -e usbhid.data`（或 `usb.capdata`），
     把输出粘贴进来，一行一个报文。
     """,
-    inputs=[field("text", "text", "USB HID 数据（每行一个报文，十六进制）", placeholder="00000400000000\n00000500000000")],
+    inputs=[field("text", "text", "USB HID 数据（每行一个报文，十六进制）", placeholder="0000040000000000\n0000050000000000")],
     options=[field("device", "segmented", "设备", default="键盘", choices=["键盘", "鼠标"])],
     keywords=["usb", "hid", "键盘", "鼠标", "tshark", "usbhid"],
     live=False,
 )
 def usb_tool(text, device="键盘"):
-    import re
     reports = []
-    for line in text.splitlines():
-        h = re.sub(r"[^0-9a-fA-F]", "", line)
-        if h:
-            reports.append(bytes.fromhex(h) if len(h) % 2 == 0 else bytes.fromhex(h[:-1]))
+    for i, line in enumerate(text.splitlines(), 1):
+        if line.strip():
+            try:
+                reports.append(parse_hex(line))
+            except ToolError as e:
+                raise ToolError("第 %d 行：%s" % (i, e)) from None
     if not reports:
         raise ToolError("请粘贴 USB HID 数据，一行一个报文")
     if device == "键盘":
@@ -270,7 +349,7 @@ def usb_tool(text, device="键盘"):
             elif len(r) > 8:
                 norm.append(r[-8:])
             else:
-                norm.append(r.rjust(8, b"\0"))
+                norm.append(r.ljust(8, b"\0"))
         typed = decode_usb_keyboard(norm)
         return fields([["还原的输入", typed], ["其中的 flag", "，".join(find_flags(typed)) or "无"]])
     # 鼠标：画轨迹

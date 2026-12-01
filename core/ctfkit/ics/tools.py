@@ -15,24 +15,31 @@ MODBUS_FUNC = {
 
 def parse_modbus_pdu(func, data):
     """解析 Modbus PDU（功能码之后的部分）。"""
-    if func == 6 and len(data) >= 4:
+    if func & 0x80:
+        return "异常响应，异常码 %d" % data[0] if len(data) == 1 else "异常响应长度无效"
+    if func == 6 and len(data) == 4:
         addr, val = struct.unpack(">HH", data[:4])
         return "写寄存器 %d = %d (0x%04x)" % (addr, val, val)
-    if func == 5 and len(data) >= 4:
+    if func == 5 and len(data) == 4:
         addr, val = struct.unpack(">HH", data[:4])
+        if val not in (0, 0xFF00):
+            return "线圈状态值 0x%04x 无效" % val
         return "写线圈 %d = %s" % (addr, "ON" if val == 0xFF00 else "OFF")
-    if func in (3, 4) and len(data) >= 4:
-        addr, cnt = struct.unpack(">HH", data[:4])
-        return "读寄存器 起始 %d，数量 %d" % (addr, cnt)
-    if func in (1, 2) and len(data) >= 4:
+    if func in (1, 2, 3, 4) and len(data) == 4:
         addr, cnt = struct.unpack(">HH", data[:4])
         return "读 起始 %d，数量 %d" % (addr, cnt)
+    if func in (3, 4) and len(data) >= 3 and data[0] == len(data) - 1 and data[0] % 2 == 0:
+        vals = [v for (v,) in struct.iter_unpack(">H", data[1:])]
+        return "读寄存器响应，值 %s" % vals
+    if func == 16 and len(data) == 4:
+        addr, cnt = struct.unpack(">HH", data)
+        return "写多个寄存器确认，起始 %d，数量 %d" % (addr, cnt)
     if func == 16 and len(data) >= 5:
         addr, cnt, nbytes = struct.unpack(">HHB", data[:5])
-        vals = [struct.unpack(">H", data[5 + 2 * i:7 + 2 * i])[0] for i in range(min(cnt, (len(data) - 5) // 2))]
+        if nbytes != 2 * cnt or nbytes != len(data) - 5:
+            return "写多个寄存器的数量与数据长度不一致"
+        vals = [v for (v,) in struct.iter_unpack(">H", data[5:])]
         return "写多个寄存器 起始 %d，数量 %d，值 %s" % (addr, cnt, vals)
-    if func & 0x80:
-        return "异常响应，异常码 %d" % (data[0] if data else 0)
     return "数据 " + data.hex()
 
 
@@ -73,7 +80,10 @@ def modbus_tool(text):
         except ValueError:
             continue
         if len(data) >= 8 and data[2:4] == b"\x00\x00":    # 带 MBAP 头的 Modbus/TCP
-            tid, pid, length, unit, func = struct.unpack(">HHHBB", data[:8])
+            length, unit, func = struct.unpack_from(">HBB", data, 4)
+            if length != len(data) - 6:
+                rows.append([unit, "—", "MBAP 声明长度与报文实际长度不符"])
+                continue
             pdu = data[8:]
         elif len(data) >= 2:                                # 裸 PDU
             func = data[0]
@@ -83,9 +93,10 @@ def modbus_tool(text):
             continue
         desc = parse_modbus_pdu(func, pdu)
         rows.append([unit, "%d %s" % (func & 0x7f, MODBUS_FUNC.get(func & 0x7f, "?")), desc])
-        if func in (6, 5) and len(pdu) >= 4:
+        if func in (6, 5) and len(pdu) == 4:
             a, v = struct.unpack(">HH", pdu[:4])
-            written[a] = v
+            if func == 6 or v in (0, 0xFF00):
+                written[a] = v
     if not rows:
         raise ToolError("没有解析到 Modbus 报文，请粘贴十六进制")
     out = [table(["单元 ID", "功能码", "内容"], rows)]
@@ -135,20 +146,39 @@ def s7_tool(text):
             continue
         s7 = data[i:]
         msgtype = s7[1]
-        # 参数区在头部之后：作业请求头 10 字节，参数第 1 字节是功能码
-        plen = struct.unpack(">H", s7[6:8])[0] if len(s7) >= 8 else 0
-        param_start = 12 if msgtype == 7 else 10
-        func = s7[param_start] if len(s7) > param_start else 0
-        desc = ""
-        for a, name in areas.items():                      # 读 / 写变量时在参数里找区域字节
-            pos = s7.find(bytes([a]), param_start, param_start + plen + 2)
-            if pos >= 0:
-                desc = "区域：%s" % name
-                break
-        rows.append([types.get(msgtype, msgtype), funcs.get(func, "0x%02x" % func), desc])
+        plen, dlen = struct.unpack_from(">HH", s7, 6)
+        param_start = 12 if msgtype in (2, 3) else 10
+        kind = types.get(msgtype, msgtype)
+        if param_start + plen + dlen > len(s7):
+            rows.append([kind, "—", "参数或数据区长度超过报文"])
+            continue
+        params = s7[param_start:param_start + plen]
+        func = params[0] if params and msgtype in (1, 3) else None
+        desc = _s7_variable_areas(params, areas) if msgtype == 1 and func in (4, 5) else ""
+        if msgtype in (2, 3) and s7[10:12] != b"\0\0":
+            desc = "头部错误码 0x" + s7[10:12].hex()
+        rows.append([kind, funcs.get(func, "0x%02x" % func) if func is not None else "—", desc])
     if not rows:
         raise ToolError("没有解析到 S7 报文")
     return table(["消息类型", "功能", "说明"], rows)
+
+
+def _s7_variable_areas(params, areas):
+    if len(params) < 2:
+        return "缺少变量项数量"
+    found = []
+    pos = 2
+    for _ in range(params[1]):
+        if pos + 2 > len(params):
+            return "变量项不完整"
+        end = pos + 2 + params[pos + 1]
+        item = params[pos:end]
+        if end > len(params):
+            return "变量项不完整"
+        if item.startswith(b"\x12\x0a\x10"):
+            found.append(areas.get(item[8], "0x%02x" % item[8]))
+        pos = end
+    return "区域：" + "、".join(dict.fromkeys(found)) if found else ""
 
 
 # ---------------------------------------------------------------- 梯形图 / 指令表 / 协议速查

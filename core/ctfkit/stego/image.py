@@ -292,7 +292,9 @@ def combine_tool(file=b"", file2=b"", op="异或"):
 # ---------------------------------------------------------------- 像素与图片
 
 def factor_pairs(n):
-    return [(w, n // w) for w in range(1, n + 1) if n % w == 0 and 1 < w < n]
+    from math import isqrt
+    small = [(w, n // w) for w in range(2, isqrt(n) + 1) if n % w == 0]
+    return small + [(h, w) for w, h in reversed(small) if w != h]
 
 
 @tool(
@@ -323,17 +325,22 @@ def pixels_tool(text, width=0, invert=False, scale=8):
         on, off = ((255, 255, 255), (0, 0, 0)) if invert else ((0, 0, 0), (255, 255, 255))
         px = [on if b == "1" else off for b in bits]
     else:
-        nums = [int(x) for x in re.findall(r"\d+", t)]
-        if len(nums) % 3:
+        try:
+            nums = [int(x) for x in re.split(r"[\s,();\[\]]+", t) if x]
+        except ValueError:
+            raise ToolError("RGB 像素应写成三个 0～255 的整数") from None
+        if not nums or len(nums) % 3:
             raise ToolError("RGB 数值个数应为 3 的倍数，当前为 %d 个" % len(nums))
-        px = [tuple(min(255, v) for v in nums[i:i + 3]) for i in range(0, len(nums), 3)]
+        if any(not 0 <= value <= 255 for value in nums):
+            raise ToolError("RGB 通道值必须在 0～255 之间")
+        px = [tuple(nums[i:i + 3]) for i in range(0, len(nums), 3)]
     n = len(px)
     pairs = factor_pairs(n)
     w = int(width)
     if not w:
-        lines = [l for l in t.splitlines() if l.strip()]
-        if len(lines) > 1 and re.fullmatch(r"[01\s]+", t) and len(set(len(l.strip()) for l in lines)) == 1:
-            w = len(lines[0].strip())                           # 01 串按行给出时，行长就是宽度
+        lines = [re.sub(r"\s", "", l) for l in t.splitlines() if l.strip()]
+        if len(lines) > 1 and re.fullmatch(r"[01\s]+", t) and len({len(l) for l in lines}) == 1:
+            w = len(lines[0])                                   # 01 串按行给出时，位数就是宽度
         elif pairs:
             w = min(pairs, key=lambda p: abs(p[0] - p[1]))[0]
         else:
@@ -422,22 +429,28 @@ def parse_exif(data):
     if not data.startswith(b"Exif\0\0"):
         return []
     t = data[6:]
+    if len(t) < 8 or t[:2] not in (b"II", b"MM"):
+        return []
     end = "<" if t[:2] == b"II" else ">"
+    if struct.unpack_from(end + "H", t, 2)[0] != 42:
+        return []
     out = []
     sizes = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8}
 
     def value(typ, cnt, raw_off, inline):
         size = sizes.get(typ, 1) * cnt
         buf = inline[:size] if size <= 4 else t[raw_off:raw_off + size]
+        if len(buf) != size:
+            return "字段数据不完整"
         if typ == 2:
             return buf.rstrip(b"\0").decode("utf-8", "replace")
         if typ == 3:
             return list(struct.unpack(end + "%dH" % cnt, buf[:2 * cnt]))
-        if typ == 4:
-            return list(struct.unpack(end + "%dI" % cnt, buf[:4 * cnt]))
+        if typ in (4, 9):
+            return list(struct.unpack(end + "%d%s" % (cnt, "I" if typ == 4 else "i"), buf))
         if typ in (5, 10):
-            vals = struct.unpack(end + "%dI" % (2 * cnt), buf[:8 * cnt])
-            return [vals[i] / vals[i + 1] if vals[i + 1] else 0 for i in range(0, len(vals), 2)]
+            vals = struct.unpack(end + "%d%s" % (2 * cnt, "I" if typ == 5 else "i"), buf)
+            return [vals[i] / vals[i + 1] if vals[i + 1] else None for i in range(0, len(vals), 2)]
         if typ == 1 or typ == 7:
             try:
                 return buf.decode("utf-16-le").rstrip("\0") if len(buf) % 2 == 0 and b"\0" in buf else buf.decode("utf-8", "replace")
@@ -449,7 +462,7 @@ def parse_exif(data):
         if off + 2 > len(t) or depth > 3:
             return
         n = struct.unpack(end + "H", t[off:off + 2])[0]
-        for k in range(min(n, 200)):
+        for k in range(min(n, 200, (len(t) - off - 2) // 12)):
             e = off + 2 + 12 * k
             tag, typ, cnt = struct.unpack(end + "HHI", t[e:e + 8])
             inline = t[e + 8:e + 12]
@@ -462,11 +475,12 @@ def parse_exif(data):
 
     ifd(struct.unpack(end + "I", t[4:8])[0], EXIF_TAGS)
     gps = dict(out)
-    if "纬度" in gps and "经度" in gps:
-        def dms(v):
-            return v[0] + v[1] / 60 + v[2] / 3600 if isinstance(v, list) and len(v) == 3 else v
-        out.append(["GPS 坐标（十进制度）", "%.6f %s, %.6f %s" % (dms(gps["纬度"]), gps.get("纬度方向", ""),
-                                                          dms(gps["经度"]), gps.get("经度方向", ""))])
+    def dms(v):
+        return sum(n / d for n, d in zip(v, (1, 60, 3600))) if isinstance(v, list) and len(v) == 3 and None not in v else None
+
+    lat, lon = dms(gps.get("纬度")), dms(gps.get("经度"))
+    if lat is not None and lon is not None:
+        out.append(["GPS 坐标（十进制度）", "%.6f %s, %.6f %s" % (lat, gps.get("纬度方向", ""), lon, gps.get("经度方向", ""))])
     return out
 
 
@@ -500,14 +514,17 @@ def jpg_tool(file=b""):
             i += 1
             continue
         m = file[i + 1]
-        if m in (0xD8, 0x01) or 0xD0 <= m <= 0xD7 or m == 0xFF:
+        if m in (0, 0xD8, 0x01) or 0xD0 <= m <= 0xD7 or m == 0xFF:
             i += 1 if m == 0xFF else 2
             continue
         if m == 0xD9:
             rows.append([i, "FFD9", "EOI 文件结束", 0])
             eoi = i + 2
             break
-        ln = struct.unpack(">H", file[i + 2:i + 4])[0]
+        ln = struct.unpack_from(">H", file, i + 2)[0] if i + 4 <= len(file) else 0
+        if ln < 2 or i + 2 + ln > len(file):
+            info.append(["警告", "偏移 0x%X 的 JPG 标记段长度无效" % i])
+            break
         body = file[i + 4:i + 2 + ln]
         rows.append([i, "FF%02X" % m, JPEG_MARKERS.get(m, "APP%d" % (m - 0xE0) if 0xE0 <= m <= 0xEF else ""), ln])
         if m == 0xFE:
@@ -516,7 +533,7 @@ def jpg_tool(file=b""):
             info += parse_exif(body)
             if body.startswith(b"http://ns.adobe.com/xap"):
                 info.append(["XMP", body.split(b"\0", 1)[-1][:500].decode("utf-8", "replace")])
-        elif m in (0xC0, 0xC2):
+        elif m in (0xC0, 0xC2) and len(body) >= 5:
             h, w = struct.unpack(">HH", body[1:5])
             info.append(["尺寸", "%d × %d（%s）" % (w, h, "渐进式" if m == 0xC2 else "基线")])
         if m == 0xDA:                                             # 扫描数据：直接跳到下一个非 RST 标记

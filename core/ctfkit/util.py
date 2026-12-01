@@ -76,7 +76,7 @@ def parse_int(s, name="数字"):
     if not t:
         raise ToolError("%s不能为空" % name)
     try:
-        return int(t, 0) if re.match(r"^-?0[xXbBoO]", t) else int(t)
+        return int(t, 0) if re.match(r"^[+-]?0[xXbBoO]", t) else int(t)
     except ValueError:
         raise ToolError("%s不是整数：%s" % (name, t[:40]))
 

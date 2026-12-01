@@ -40,17 +40,6 @@ def _render(out, indent=""):
             _render(item, indent)
 
 
-def _coerce(t, key, value):
-    for f in t["inputs"] + t["options"]:
-        if f["id"] == key:
-            if f["type"] == "number":
-                return int(value)
-            if f["type"] == "switch":
-                return value.lower() in ("1", "true", "yes", "on", "是")
-            return value
-    raise SystemExit("工具 %s 没有参数 %s。用 ctfkit info %s 查看参数" % (t["id"], key, t["id"]))
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="ctfkit", description="CTFKit：面向初学者的 CTF 工具包")
     ap.add_argument("--version", action="version", version="ctfkit " + __version__)
@@ -102,11 +91,14 @@ def main(argv=None):
         tid = "encoding.magic" if args.cmd == "magic" else args.id
         t = get(tid)
         params = {t["inputs"][0]["id"]: _read(args.text).rstrip("\n")}
+        known = {f["id"] for f in t["inputs"] + t["options"]}
         for kv in getattr(args, "set", []):
             if "=" not in kv:
                 raise SystemExit("--set 的格式是 参数=值，例如 --set mode=编码")
             k, v = kv.split("=", 1)
-            params[k] = _coerce(t, k, v)
+            if k not in known:
+                raise SystemExit("工具 %s 没有参数 %s。用 ctfkit info %s 查看参数" % (tid, k, tid))
+            params[k] = v
         res = run(tid, params)
         if getattr(args, "json", False):
             print(json.dumps(res, ensure_ascii=False, indent=2))

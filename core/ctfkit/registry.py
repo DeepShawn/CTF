@@ -22,6 +22,7 @@ switch     Switch
 
 import inspect
 import json
+from collections.abc import Mapping
 
 CATEGORIES = {
     "encoding": {"title": "编码", "chapter": "1.1"},
@@ -162,9 +163,51 @@ def normalize(result):
 def decode_param(v):
     """跨语言传参时字节写成 {"$b64": "..."}，在这里还原成 bytes。"""
     if isinstance(v, dict) and "$b64" in v:
-        import base64
-        return base64.b64decode(v["$b64"])
+        from .util import b64decode
+        return b64decode(v["$b64"])
     return v
+
+
+def _number_param(f, value, label):
+    if isinstance(value, str):
+        try:
+            value = int(value)
+        except ValueError:
+            raise ToolError("%s必须是整数" % label) from None
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ToolError("%s必须是整数" % label)
+    if "min" in f and value < f["min"]:
+        raise ToolError("%s不能小于 %d" % (label, f["min"]))
+    if "max" in f and value > f["max"]:
+        raise ToolError("%s不能大于 %d" % (label, f["max"]))
+    return value
+
+
+def _validate_param(f, value):
+    kind = f["type"]
+    label = f["label"] or f["id"]
+    if kind == "number":
+        return _number_param(f, value, label)
+    if kind in ("select", "segmented") and value not in f["choices"]:
+        raise ToolError("%s必须是以下选项之一：%s" % (label, " / ".join(map(str, f["choices"]))))
+    if kind == "switch":
+        if isinstance(value, str):
+            word = value.strip().lower()
+            if word in ("1", "true", "yes", "on", "是"):
+                return True
+            if word in ("", "0", "false", "no", "off", "否"):
+                return False
+        if isinstance(value, (bool, int)) and value in (0, 1):
+            return bool(value)
+        raise ToolError("%s必须是开关值（true 或 false）" % label)
+    if kind == "file":
+        if value in (None, ""):
+            return b""
+        if not isinstance(value, (bytes, bytearray)):
+            raise ToolError("%s需要文件数据" % label)
+    return value
 
 
 def run(id, params=None):
@@ -172,13 +215,15 @@ def run(id, params=None):
     try:
         t = get(id)
         p = defaults(t)
+        if params is not None and not isinstance(params, Mapping):
+            raise ToolError("参数必须是对象")
         p.update(params or {})
-        known = {f["id"] for f in t["inputs"] + t["options"]}
-        p = {k: decode_param(v) for k, v in p.items() if k in known}
+        checked = {}
         for f in t["inputs"] + t["options"]:
-            if f["type"] == "file" and p.get(f["id"]) in (None, ""):
-                p[f["id"]] = b""
-        return {"ok": True, "output": normalize(t["fn"](**p))}
+            key = f["id"]
+            if key in p or f["type"] == "file":
+                checked[key] = _validate_param(f, decode_param(p.get(key)))
+        return {"ok": True, "output": normalize(t["fn"](**checked))}
     except ToolError as e:
         return {"ok": False, "error": str(e)}
     except Exception as e:  # 工具内部错误也给出可读的提示，而不是让界面崩溃
@@ -187,7 +232,15 @@ def run(id, params=None):
 
 def run_json(id, params_json):
     """供 Web（Pyodide）与移动端调用：参数和结果都是 JSON 字符串。"""
-    return json.dumps(run(id, json.loads(params_json) if params_json else {}), ensure_ascii=False)
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            raise ValueError
+    except (TypeError, ValueError):
+        result = {"ok": False, "error": "参数必须是有效的 JSON 对象"}
+    else:
+        result = run(id, params)
+    return json.dumps(result, ensure_ascii=False)
 
 
 def source(id):

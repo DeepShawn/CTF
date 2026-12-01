@@ -102,6 +102,8 @@ class AES:
         self.nr = len(self.rk) - 1
 
     def encrypt_block(self, block):
+        if len(block) != self.block_size:
+            raise ValueError("AES 数据块必须是 16 字节")
         s = [a ^ b for a, b in zip(block, self.rk[0])]
         for r in range(1, self.nr + 1):
             s = _shift_rows([SBOX[b] for b in s])          # 字节代换 + 行移位
@@ -111,6 +113,8 @@ class AES:
         return bytes(s)
 
     def decrypt_block(self, block):
+        if len(block) != self.block_size:
+            raise ValueError("AES 数据块必须是 16 字节")
         s = [a ^ b for a, b in zip(block, self.rk[self.nr])]
         for r in range(self.nr - 1, -1, -1):
             s = [INV_SBOX[b] for b in _shift_rows(s, inv=True)]
@@ -185,6 +189,8 @@ def _feistel(r, k):
 
 
 def des_block(block, subkeys):
+    if len(block) != 8:
+        raise ValueError("DES / 3DES 数据块必须是 8 字节")
     v = _permute(int.from_bytes(block, "big"), IP, 64)
     l, r = v >> 32, v & 0xFFFFFFFF
     for k in subkeys:
@@ -226,7 +232,20 @@ class TripleDES:
 
 # ================================================================ 填充
 
+PADS = ("PKCS#7", "零填充", "ANSI X9.23", "ISO/IEC 7816-4", "不填充")
+
+
+def _check_padding(bs, scheme):
+    if scheme not in PADS:
+        raise ValueError("未知填充方式：%s" % scheme)
+    if isinstance(bs, bool) or not isinstance(bs, int) or bs < 1:
+        raise ValueError("块长必须是正整数")
+    if scheme in ("PKCS#7", "ANSI X9.23") and bs > 255:
+        raise ValueError("%s 的块长不能超过 255 字节" % scheme)
+
+
 def pad(data, bs, scheme="PKCS#7"):
+    _check_padding(bs, scheme)
     n = bs - len(data) % bs
     if scheme == "PKCS#7":
         return data + bytes([n]) * n
@@ -240,21 +259,28 @@ def pad(data, bs, scheme="PKCS#7"):
 
 
 def unpad(data, bs, scheme="PKCS#7"):
-    if not data:
+    _check_padding(bs, scheme)
+    if scheme == "不填充":
         return data
-    if scheme in ("PKCS#7", "ANSI X9.23"):
-        n = data[-1]
-        if not 1 <= n <= bs or (scheme == "PKCS#7" and data[-n:] != bytes([n]) * n):
-            raise ValueError("填充不正确（最后一个字节为 0x%02x）：密钥、IV 或模式可能不对" % n)
-        return data[:-n]
-    if scheme == "ISO/IEC 7816-4":
-        i = data.rstrip(b"\0")
-        if not i.endswith(b"\x80"):
-            raise ValueError("填充不正确：没有找到 0x80 标记")
-        return i[:-1]
+    if len(data) % bs:
+        raise ValueError("填充后的数据长度必须是 %d 字节的倍数" % bs)
     if scheme == "零填充":
         return data.rstrip(b"\0")
-    return data
+    if not data:
+        raise ValueError("检查 %s 填充需要至少一个完整的数据块" % scheme)
+    if scheme == "ISO/IEC 7816-4":
+        tail = data[-bs:].rstrip(b"\0")
+        if not tail.endswith(b"\x80"):
+            raise ValueError("填充不正确：末块没有找到 0x80 标记")
+        return data[:-(bs - len(tail) + 1)]
+
+    n = data[-1]
+    if not 1 <= n <= bs:
+        raise ValueError("填充不正确（最后一个字节为 0x%02x）：密钥、IV 或模式可能不对" % n)
+    fill = bytes([n]) if scheme == "PKCS#7" else b"\0"
+    if data[-n:] != fill * (n - 1) + bytes([n]):
+        raise ValueError("填充不正确（%s 填充字节不匹配）" % scheme)
+    return data[:-n]
 
 
 # ================================================================ 分组模式
@@ -267,8 +293,14 @@ def _ctr_inc(counter):
     return ((int.from_bytes(counter, "big") + 1) % (1 << (8 * len(counter)))).to_bytes(len(counter), "big")
 
 
+def _check_iv(mode, iv, bs):
+    if mode in ("CBC", "CFB", "OFB", "CTR") and len(iv) != bs:
+        raise ValueError("%s 模式的 IV / 计数器初值必须是 %d 字节，当前为 %d 字节" % (mode, bs, len(iv)))
+
+
 def mode_encrypt(cipher, mode, data, iv=b""):
     bs = cipher.block_size
+    _check_iv(mode, iv, bs)
     out = bytearray()
     if mode == "ECB":
         if len(data) % bs:
@@ -304,7 +336,10 @@ def mode_encrypt(cipher, mode, data, iv=b""):
 
 
 def mode_decrypt(cipher, mode, data, iv=b""):
+    if mode in ("OFB", "CTR"):                                # 加解密相同
+        return mode_encrypt(cipher, mode, data, iv)
     bs = cipher.block_size
+    _check_iv(mode, iv, bs)
     out = bytearray()
     if mode in ("ECB", "CBC") and len(data) % bs:
         raise ValueError("%s 模式的密文长度必须是 %d 的倍数，当前为 %d 字节：检查输入格式（十六进制 / Base64）是否选对" % (mode, bs, len(data)))
@@ -323,8 +358,8 @@ def mode_decrypt(cipher, mode, data, iv=b""):
             blk = data[i:i + bs]
             out += xor_bytes(blk, cipher.encrypt_block(prev))
             prev = blk if len(blk) == bs else prev
-    else:                                                     # OFB、CTR 加解密相同
-        return mode_encrypt(cipher, mode, data, iv)
+    else:
+        raise ValueError("未知模式 %s" % mode)
     return bytes(out)
 
 

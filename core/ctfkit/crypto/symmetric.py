@@ -2,7 +2,7 @@
 
 from ..registry import ToolError, field, text_input, tool
 from ..util import DATA_FORMATS, ENGLISH_FREQ, OUTPUT_FORMATS, english_score, fields, find_flags, from_bytes, printable_ratio, show, table, to_bytes
-from .ciphers import AES, DES, TripleDES, mode_decrypt, mode_encrypt, pad, rc4, unpad
+from .ciphers import AES, DES, PADS, TripleDES, mode_decrypt, mode_encrypt, pad, rc4, unpad
 
 # ---------------------------------------------------------------- XOR
 
@@ -171,7 +171,6 @@ def rc4_tool(text, input_format="十六进制", key="key", key_format="文本", 
 
 ALGOS = {"AES": AES, "DES": DES, "3DES": TripleDES}
 MODES = ["ECB", "CBC", "CFB", "OFB", "CTR"]
-PADS = ["PKCS#7", "零填充", "ANSI X9.23", "ISO/IEC 7816-4", "不填充"]
 
 
 @tool(
@@ -219,9 +218,9 @@ def block_tool(text, action="解密", algorithm="AES", mode="CBC", key="", key_f
     except ValueError as e:
         raise ToolError(str(e))
     bs = cls.block_size
-    ivb = to_bytes(iv, iv_format) if iv.strip() else b"\0" * bs
-    if mode != "ECB" and len(ivb) != bs:
-        raise ToolError("%s 的 IV 必须是 %d 字节，当前为 %d 字节" % (algorithm, bs, len(ivb)))
+    ivb = b""
+    if mode != "ECB":
+        ivb = to_bytes(iv, iv_format) if iv else bytes(bs)
     data = to_bytes(text, input_format)
     try:
         if action == "加密":
@@ -253,6 +252,7 @@ def block_tool(text, action="解密", algorithm="AES", mode="CBC", key="", key_f
     | 零填充 | 全部补 0（原文末尾是 0 时无法区分） | `00 00 00` |
 
     PKCS#7 在长度恰好是块长倍数时也要补一整块（16 个 `0x10`），这样解密时才能无歧义地去掉填充。
+    检查时，数据必须按块对齐。除了零填充，末块还必须含有该方式规定的填充字节。
     """,
     inputs=[text_input("数据（十六进制）", placeholder="666c6167")],
     options=[field("action", "segmented", "操作", default="添加填充", choices=["添加填充", "检查并去除"]),

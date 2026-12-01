@@ -33,21 +33,19 @@ def _need(pattern, s, min_len=4):
 def d_base64(s):
     t = re.sub(r"\s", "", s)
     _need(r"[A-Za-z0-9+/]+={0,2}", t)
-    if len(t.rstrip("=")) % 4 == 1:
-        raise ValueError
-    return base64.b64decode(t.rstrip("=") + "=" * (-len(t.rstrip("=")) % 4))
+    return B.b64decode(t)
 
 
 def d_base64url(s):
     t = re.sub(r"\s", "", s)
     _need(r"[A-Za-z0-9_-]*[_-][A-Za-z0-9_-]*={0,2}", t)
-    return base64.urlsafe_b64decode(t.rstrip("=") + "=" * (-len(t.rstrip("=")) % 4))
+    return B.b64decode(t, B.B64_URL)
 
 
 def d_base32(s):
-    t = re.sub(r"\s", "", s).upper()
-    _need(r"[A-Z2-7]+=*", t, 8)
-    return base64.b32decode(t.rstrip("=") + "=" * (-len(t.rstrip("=")) % 8))
+    t = re.sub(r"\s", "", s)
+    _need(r"[A-Za-z2-7]+=*", t, 8)
+    return B.b32decode(t, casefold=True)
 
 
 def d_hex(s):

@@ -230,14 +230,15 @@ function fieldHtml(f, prefix) {
 // 文件上传后，字节以 base64 存在元素上，运行时作为 {$b64: ...} 传给 Python
 const fileData = new WeakMap();
 
-function readParams(form) {
+function readParams(form, visibleOnly = false) {
   const p = {};
   form.querySelectorAll('[data-field]').forEach((el) => {
+    if (visibleOnly && el.closest('[data-wrap][hidden]')) return;
     const k = el.dataset.field;
     if (el.dataset.kind === 'file') p[k] = fileData.get(el) ? { $b64: fileData.get(el) } : '';
     else if (el.classList.contains('ts-segmented')) p[k] = el.querySelector('input:checked')?.value;
     else if (el.dataset.kind === 'switch') p[k] = el.checked;
-    else if (el.dataset.kind === 'number') p[k] = Number(el.value);
+    else if (el.dataset.kind === 'number') p[k] = Tessera.toHalfWidth(el.value).trim();
     else p[k] = el.value;
   });
   return p;
@@ -365,11 +366,24 @@ function renderTool(id) {
   let running = 0;
 
   updateVisibility(form);
+  form.addEventListener('blur', (e) => {
+    const input = e.target;
+    if (input.dataset.kind !== 'number') return;
+    const text = Tessera.toHalfWidth(input.value).trim();
+    const value = Number(text);
+    // 保留无效输入供核心库报错，避免步进器在失焦时四舍五入或夹到边界。
+    if (!/^[+-]?\d+$/.test(text) || (input.min && value < Number(input.min)) || (input.max && value > Number(input.max))) {
+      e.stopPropagation();
+    }
+  }, true);
   form.addEventListener('change', () => { updateVisibility(form); if (t.live) schedule(); });
 
   async function run() {
+    clearTimeout(timer);
     const ticket = ++running;
-    const params = readParams(form);
+    const params = readParams(form, true);
+    lastOutput = null;
+    copyBtn.disabled = true;
     const slow = setTimeout(() => {
       if (ticket !== running) return;
       out.innerHTML = `<div class="running"><div class="ts-progress" data-indeterminate></div><p class="ts-body-sm">正在计算…</p>
@@ -377,7 +391,9 @@ function renderTool(id) {
       Tessera.init(out);
       $('#stop', out)?.addEventListener('click', () => python.restart());
     }, 400);
-    if (!(await python.ready).ok) {
+    const ready = await python.ready;
+    if (ticket !== running) { clearTimeout(slow); return; }
+    if (!ready.ok) {
       clearTimeout(slow);
       out.innerHTML = `<div class="ts-banner" data-tone="danger"><i data-icon="error"></i><div class="ts-banner-body"><span class="ts-banner-title">Python 运行环境加载失败</span>
         请检查网络后刷新页面（首次使用需要从 cdn.jsdelivr.net 下载约 10 MB）。</div></div>`;
@@ -401,14 +417,19 @@ function renderTool(id) {
 
   function schedule() {
     clearTimeout(timer);
+    ++running;
+    lastOutput = null;
+    copyBtn.disabled = true;
     const p = readParams(form);
     const main = p[t.inputs[0].id];
     if (typeof main === 'string' && !main.trim()) {
       out.innerHTML = '<div class="ts-empty compact"><p class="ts-empty-text">在左侧输入内容</p></div>';
-      copyBtn.disabled = true;
       return;
     }
-    if (typeof main === 'string' && main.length > 1_000_000) return;   // 超过 1 MB 改为手动运行
+    if (typeof main === 'string' && main.length > 1_000_000) {
+      out.innerHTML = '<div class="ts-empty compact"><p class="ts-empty-text">输入超过 100 万字符，请点击“运行”</p></div>';
+      return;
+    }
     timer = setTimeout(run, 300);
   }
 
@@ -433,7 +454,8 @@ function renderTool(id) {
   });
   let exIndex = 0;
   $('#example')?.addEventListener('click', () => {
-    writeParams(form, t.examples[exIndex % t.examples.length]);
+    const defaults = Object.fromEntries([...t.inputs, ...t.options].map((f) => [f.id, f.default ?? '']));
+    writeParams(form, { ...defaults, ...t.examples[exIndex % t.examples.length] });
     exIndex++;
     updateVisibility(form);
     run();

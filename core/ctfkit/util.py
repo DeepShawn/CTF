@@ -1,5 +1,7 @@
 """各工具共用的小函数：文本与字节的转换、可读性打分、flag 匹配。"""
 
+import base64
+import binascii
 import re
 import string
 
@@ -11,6 +13,38 @@ FLAG_RE = re.compile(r"(?:flag|ctf|key)\{[^{}\s]{1,200}\}", re.I)
 INPUT_FORMATS = ("文本", "十六进制")
 DATA_FORMATS = ("文本", "十六进制", "Base64")
 OUTPUT_FORMATS = ("十六进制", "Base64", "文本")
+B64_STD = string.ascii_uppercase + string.ascii_lowercase + string.digits + "+/"
+_UPPER_ASCII = str.maketrans(string.ascii_lowercase, string.ascii_uppercase)
+
+
+def padded_base_input(text, alphabet, standard, group, *, casefold=False):
+    """验证原码表与末尾填充，再转换回标准码表。允许省略整段填充。"""
+    if not isinstance(text, str):
+        raise ToolError("待解码的数据必须是文本")
+    clean = re.sub(r"\s", "", text)
+    if casefold:
+        clean = clean.translate(_UPPER_ASCII)
+    payload = clean.rstrip("=")
+    if "=" in payload:
+        raise ToolError("填充符 = 只能出现在末尾")
+    bad = set(payload) - set(alphabet)
+    if bad:
+        raise ToolError("包含码表以外的字符：%s" % " ".join(sorted(bad)[:10]))
+    padding = -len(payload) % group
+    supplied = len(clean) - len(payload)
+    if supplied not in (0, padding):
+        raise ToolError("末尾的 = 填充数量不正确（应为 %d 个，也可以全部省略）" % padding)
+    if alphabet == standard:
+        return clean + "=" * (padding - supplied)
+    return payload.translate(str.maketrans(alphabet, standard)) + "=" * padding
+
+
+def b64decode(text, table=B64_STD):
+    data = padded_base_input(text, table, B64_STD, 4)
+    try:
+        return base64.b64decode(data, validate=True)
+    except binascii.Error:
+        raise ToolError("长度不对：Base64 去掉 = 后的字符数除以 4 不能余 1") from None
 
 
 def to_bytes(text, fmt="文本"):
@@ -20,20 +54,16 @@ def to_bytes(text, fmt="文本"):
     if fmt == "十六进制":
         return parse_hex(text)
     if fmt == "Base64":
-        import base64
-        import binascii
-        s = re.sub(r"\s", "", text)
         try:
-            return base64.b64decode(s + "=" * (-len(s) % 4))
-        except (binascii.Error, ValueError):
-            raise ToolError("不是有效的 Base64")
+            return b64decode(text)
+        except ToolError as e:
+            raise ToolError("不是有效的 Base64：%s" % e) from None
     return text.encode("utf-8")
 
 
 def from_bytes(data, fmt="十六进制"):
     """把字节按指定格式写出：十六进制、Base64 或文本（不可读时自动改为十六进制）。"""
     if fmt == "Base64":
-        import base64
         return base64.b64encode(data).decode("ascii")
     if fmt == "文本":
         return show(data)
@@ -62,13 +92,11 @@ def b2i(b):
 
 def image(data, mime="image/png", caption=""):
     """图片输出，界面用 ImageViewer 显示。"""
-    import base64
     return {"type": "image", "mime": mime, "data": base64.b64encode(data).decode("ascii"), "caption": caption}
 
 
 def file_out(data, name, mime="application/octet-stream", caption=""):
     """文件输出，界面提供下载。"""
-    import base64
     return {"type": "file", "name": name, "mime": mime, "size": len(data),
             "data": base64.b64encode(data).decode("ascii"), "caption": caption}
 

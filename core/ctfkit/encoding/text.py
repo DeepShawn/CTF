@@ -103,7 +103,8 @@ def to_base(n, base):
     principle="""
     同一个数可以用不同进制书写：十进制 255 = 十六进制 `ff` = 八进制 `377` = 二进制 `11111111`。
     转换方法是不断除以目标进制、倒序写出余数。Python 中 `int("ff", 16)` 可把任意进制转成整数，
-    整数大小没有上限，适合 RSA 等大数题。
+    可以处理超过机器字长的大整数。原进制为 2、8、16 时支持对应的 `0b`、`0o`、`0x` 前缀，
+    数字可以带正负号和下划线。
 
     Base36 就是 36 进制（0-9 加 a-z），也可以用这个工具转换。
     """,
@@ -119,11 +120,10 @@ def radix_tool(text, src=10, dst=16):
         raise ToolError("进制必须在 2～36 之间")
     out = []
     for line in text.split():
-        s = re.sub(r"^(0x|0o|0b)", "", line.strip().replace("_", ""), flags=re.I)
         try:
-            out.append(to_base(int(s, src), dst))
+            out.append(to_base(int(line.replace("_", ""), src), dst))
         except ValueError:
-            raise ToolError("“%s”不是 %d 进制数" % (line, src))
+            raise ToolError("“%s”不是 %d 进制数" % (line, src)) from None
     return "\n".join(out)
 
 

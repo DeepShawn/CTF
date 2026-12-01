@@ -49,17 +49,69 @@ class TestCiphers(unittest.TestCase):
             c = ciphers.mode_encrypt(ciphers.AES(key), mode, data, iv)
             self.assertEqual(ciphers.mode_decrypt(ciphers.AES(key), mode, c, iv), data)
 
+    def test_aes_modes_nist_sp800_38a(self):
+        aes = ciphers.AES(bytes.fromhex("2b7e151628aed2a6abf7158809cf4f3c"))
+        plain = bytes.fromhex("6bc1bee22e409f96e93d7e117393172a ae2d8a571e03ac9c9eb76fac45af8e51")
+        iv = bytes(range(16))
+        ctr = bytes.fromhex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")
+        vectors = [
+            ("ECB", b"", "3ad77bb40d7a3660a89ecaf32466ef97 f5d3d58503b9699de785895a96fdbaaf"),
+            ("CBC", iv, "7649abac8119b246cee98e9b12e9197d 5086cb9b507219ee95db113a917678b2"),
+            ("CFB", iv, "3b3fd92eb72dad20333449f8e83cfb4a c8a64537a0b3a93fcde3cdad9f1ce58b"),
+            ("OFB", iv, "3b3fd92eb72dad20333449f8e83cfb4a 7789508d16918f03f53c52dac54ed825"),
+            ("CTR", ctr, "874d6191b620e3261bef6864990db6ce 9806f66b7970fdff8617187bb9fffdff"),
+        ]
+        for mode, start, encrypted in vectors:
+            with self.subTest(mode=mode):
+                ct = bytes.fromhex(encrypted)
+                self.assertEqual(ciphers.mode_encrypt(aes, mode, plain, start), ct)
+                self.assertEqual(ciphers.mode_decrypt(aes, mode, ct, start), plain)
+
+    def test_cipher_lengths(self):
+        for cipher in (ciphers.AES(bytes(16)), ciphers.DES(bytes(8)), ciphers.TripleDES(bytes(16))):
+            for size in (cipher.block_size - 1, cipher.block_size + 1):
+                with self.subTest(cipher=type(cipher).__name__, size=size):
+                    with self.assertRaisesRegex(ValueError, "数据块"):
+                        cipher.encrypt_block(bytes(size))
+                    with self.assertRaisesRegex(ValueError, "数据块"):
+                        cipher.decrypt_block(bytes(size))
+        aes = ciphers.AES(bytes(16))
+        for mode in ("CBC", "CFB", "OFB", "CTR"):
+            with self.subTest(mode=mode):
+                with self.assertRaisesRegex(ValueError, "IV"):
+                    ciphers.mode_encrypt(aes, mode, bytes(16), bytes(17))
+                with self.assertRaisesRegex(ValueError, "IV"):
+                    ciphers.mode_decrypt(aes, mode, bytes(16), bytes(15))
+
     def test_block_tool_roundtrip(self):
-        enc = run("modern.block", {"text": "flag{tool}", "action": "加密", "key": "k" * 16, "input_format": "文本",
-                                   "output_format": "Base64", "mode": "ECB"})["output"]["value"]
+        params = {"text": "flag{tool}", "action": "加密", "key": "k" * 16, "input_format": "文本",
+                  "output_format": "Base64", "mode": "ECB", "iv": "此模式不使用 IV"}
+        enc = run("modern.block", params)["output"]["value"]
         dec = run("modern.block", {"text": enc, "action": "解密", "key": "k" * 16, "mode": "ECB"})["output"]["value"]
         self.assertEqual(dec, "flag{tool}")
+        self.assertIn("Base64", run("modern.block", {"text": enc + "!", "key": "k" * 16, "mode": "ECB"})["error"])
 
     def test_padding(self):
         for scheme in ("PKCS#7", "ANSI X9.23", "ISO/IEC 7816-4"):
             for n in range(0, 33):
                 d = b"a" * n
                 self.assertEqual(ciphers.unpad(ciphers.pad(d, 16, scheme), 16, scheme), d)
+
+    def test_padding_rejects_malformed_blocks(self):
+        cases = [
+            ("PKCS#7", b"", 4),
+            ("PKCS#7", b"a\x01", 4),
+            ("PKCS#7", b"ab\xff\x02", 4),
+            ("ANSI X9.23", b"ab\xff\x02", 4),
+            ("ISO/IEC 7816-4", b"abc\x80" + bytes(4), 4),
+            ("零填充", b"ab\x00", 4),
+        ]
+        for scheme, data, block in cases:
+            with self.subTest(scheme=scheme, data=data):
+                with self.assertRaises(ValueError):
+                    ciphers.unpad(data, block, scheme)
+                result = run("modern.padding", {"text": data.hex(), "action": "检查并去除", "scheme": scheme, "block": block})
+                self.assertFalse(result["ok"])
 
 
 class TestXor(unittest.TestCase):

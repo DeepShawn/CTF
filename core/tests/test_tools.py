@@ -40,10 +40,38 @@ class TestVectors(unittest.TestCase):
         self.assertEqual(out("encoding.base64", text=enc, mode="解码", table="自定义", custom=table), "flag{custom}")
         self.assertIn("码表", run("encoding.base64", {"text": "x", "table": "自定义", "custom": "abc"})["error"])
 
+    def test_base64_and_base32_validate_alphabet_and_padding(self):
+        self.assertEqual(out("encoding.base64", text=" Z\ng == "), "f")
+        self.assertEqual(out("encoding.base32", text=" m\ny "), "f")
+        self.assertEqual(out("encoding.base64", text="_w", table="URL 安全")["items"][0][1], "ff")
+        for tid, bad_texts in (("encoding.base64", ("A", "Zg=", "Zg===", "Z=g=", "Zm9v=")),
+                               ("encoding.base32", ("M", "MY=", "MY=======", "M=Y=====", "ß======"))):
+            for text in bad_texts:
+                with self.subTest(tool=tid, text=text):
+                    self.assertFalse(run(tid, {"text": text})["ok"])
+
+        self.assertFalse(run("encoding.base64", {"text": "/w==", "table": "URL 安全"})["ok"])
+        custom32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ23456!"
+        encoded = out("encoding.base32", text="ff", mode="编码", custom=custom32, input_format="十六进制")
+        self.assertEqual(encoded, "!4======")
+        self.assertEqual(out("encoding.base32", text=encoded, custom=custom32)["items"][0][1], "ff")
+        self.assertFalse(run("encoding.base32", {"text": "74======", "custom": custom32})["ok"])
+        for alphabet in (custom32[:-1] + " ", custom32[:-1] + "="):
+            with self.subTest(alphabet=alphabet):
+                result = run("encoding.base32", {"text": "f", "mode": "编码", "custom": alphabet})
+                self.assertFalse(result["ok"])
+                self.assertIn("码表", result["error"])
+
     def test_base58_base91_base92(self):
         self.assertEqual(out("encoding.base58", text="hello world", mode="编码"), "StV1DL6CwTryKyV")
         self.assertEqual(out("encoding.base91", text="test", mode="编码"), "fPNKd")
         self.assertEqual(out("encoding.base92", text="hello world", mode="编码"), "Fc_$aOTdKnsM*k")
+
+    def test_radix_only_recognizes_prefixes_for_the_source_base(self):
+        self.assertEqual(out("encoding.radix", text="0b -0xF_F +0X12", src=16, dst=10), "11\n-255\n18")
+        self.assertEqual(out("encoding.radix", text="-0b101 +0B11", src=2, dst=10), "-5\n3")
+        self.assertEqual(out("encoding.radix", text="0x10", src=36, dst=10), "42804")
+        self.assertFalse(run("encoding.radix", {"text": "0x12", "src": 10})["ok"])
 
     def test_hash_vectors(self):
         rows = {r[0]: r[2] for r in out("hash.digest", text="abc")["rows"]}
@@ -182,6 +210,24 @@ class TestRegistry(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertIn("码表以外", r["error"])
         self.assertFalse(run("no.such.tool")["ok"])
+
+    def test_invalid_parameters_across_the_json_bridge(self):
+        for block in (False, None, "", 1.5, 0, 256):
+            with self.subTest(block=block):
+                result = json.loads(run_json("modern.padding", json.dumps({"text": "61", "block": block})))
+                self.assertFalse(result["ok"])
+                self.assertIn("块长", result["error"])
+        self.assertEqual(out("modern.padding", text="61", block="2"), "6101")
+        self.assertEqual(out("modern.padding", text="61", block=2.0), "6101")
+        self.assertIn("模式", run("encoding.base64", {"mode": "错误选项"})["error"])
+        self.assertIn("开关值", run("hash.digest", {"upper": "wrong"})["error"])
+        for params in ("[", "[]", "null"):
+            self.assertIn("JSON 对象", json.loads(run_json("encoding.base64", params))["error"])
+
+    def test_base64_wrapped_bytes_are_validated(self):
+        expected = out("hash.digest", text="00ff", input_format="十六进制")
+        self.assertEqual(out("hash.digest", text={"$b64": "AP8="}), expected)
+        self.assertFalse(run("hash.digest", {"text": {"$b64": "AP!8="}})["ok"])
 
 
 if __name__ == "__main__":

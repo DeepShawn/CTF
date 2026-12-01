@@ -9,20 +9,25 @@ import binascii
 import re
 
 from ..registry import ToolError, field, mode, text_input, tool
-from ..util import INPUT_FORMATS, show_both, to_bytes
+from ..util import B64_STD, INPUT_FORMATS, b64decode, padded_base_input, show_both, to_bytes
 
-B64_STD = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 B64_URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 B32_STD = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 B58_BTC = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 B62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 
-def _check_table(table, size):
+def _check_table(table, size, *, padded=False):
+    if not isinstance(table, str):
+        raise ToolError("码表必须是文本")
     if len(table) != size:
         raise ToolError("码表应为 %d 个字符，当前为 %d 个" % (size, len(table)))
     if len(set(table)) != size:
         raise ToolError("码表中有重复字符")
+    if any(c.isspace() for c in table):
+        raise ToolError("码表不能包含空白字符")
+    if padded and "=" in table:
+        raise ToolError("码表不能包含填充符 =")
 
 
 def _translate(s, src, dst):
@@ -35,23 +40,13 @@ def b64encode(data, table=B64_STD):
     return _translate(base64.b64encode(data).decode("ascii"), B64_STD, table)
 
 
-def b64decode(text, table=B64_STD):
-    s = re.sub(r"\s", "", text)
-    s = _translate(s, table, B64_STD).rstrip("=")
-    bad = set(s) - set(B64_STD)
-    if bad:
-        raise ToolError("包含码表以外的字符：%s" % " ".join(sorted(bad)[:10]))
-    if len(s) % 4 == 1:
-        raise ToolError("长度不对：去掉 = 后有 %d 个字符，Base64 不会出现除以 4 余 1 的长度" % len(s))
-    return base64.b64decode(s + "=" * (-len(s) % 4))   # 缺少的 = 自动补齐
-
-
 @tool(
     "encoding.base64", "Base64 编码 / 解码", "encoding", "1.1.1",
     summary="最常见的编码；支持 URL 安全码表与自定义码表（换表 Base64）",
     principle="""
     Base64 把每 3 个字节（24 位）分成 4 组、每组 6 位，每组的值 0～63 去码表里查一个字符。
     最后不足 3 个字节时补 0，并用 `=` 把结果补到 4 的倍数。
+    解码时会忽略空白，也允许省略末尾全部的 `=`。
 
     **怎么认出来**：只含 `A-Z a-z 0-9 + /`，末尾可能有 1～2 个 `=`，长度是 4 的倍数。
     `flag{` 编码后以 `ZmxhZ` 开头。
@@ -64,7 +59,7 @@ def b64decode(text, table=B64_STD):
         mode(default="解码"),
         field("table", "select", "码表", default="标准", choices=["标准", "URL 安全", "自定义"]),
         field("custom", "string", "自定义码表", default="", placeholder="64 个不重复的字符",
-              visible_when={"table": "自定义"}),
+              help="码表不含空白或填充符 =", visible_when={"table": "自定义"}),
         field("input_format", "segmented", "输入格式", default="文本", choices=INPUT_FORMATS,
               visible_when={"mode": "编码"}),
     ],
@@ -73,7 +68,7 @@ def b64decode(text, table=B64_STD):
 )
 def base64_tool(text, mode="解码", table="标准", custom="", input_format="文本"):
     t = {"标准": B64_STD, "URL 安全": B64_URL}.get(table, custom)
-    _check_table(t, 64)
+    _check_table(t, 64, padded=True)
     if mode == "编码":
         return b64encode(to_bytes(text, input_format), t)
     return show_both(b64decode(text, t))
@@ -81,19 +76,29 @@ def base64_tool(text, mode="解码", table="标准", custom="", input_format="�
 
 # ---------------------------------------------------------------- Base32
 
+def b32decode(text, table=B32_STD, *, casefold=False):
+    data = padded_base_input(text, table, B32_STD, 8, casefold=casefold)
+    try:
+        return base64.b32decode(data)
+    except binascii.Error:
+        raise ToolError("长度不对：去掉 = 后的字符数不可能由 Base32 产生") from None
+
+
 @tool(
     "encoding.base32", "Base32 编码 / 解码", "encoding", "1.1.2",
     summary="大写字母 A-Z 与数字 2-7，常以多个 = 结尾",
     principle="""
     Base32 每 5 个字节（40 位）分成 8 组、每组 5 位，查 32 个字符的码表。
     结果长度是 8 的倍数，不足时用 `=` 补齐，所以末尾常见 1、3、4、6 个 `=`。
+    解码时会忽略空白，也允许省略末尾全部的 `=`。标准码表兼容 ASCII 小写字母。
 
     **怎么认出来**：只含大写字母和数字 `2-7`（没有 0、1、8、9）。
     """,
     inputs=[text_input(placeholder="MZWGCZ33NBSWY3DPPU======")],
     options=[
         mode(default="解码"),
-        field("custom", "string", "自定义码表", default="", placeholder="留空使用标准码表（32 个字符）"),
+        field("custom", "string", "自定义码表", default="", placeholder="留空使用标准码表（32 个字符）",
+              help="码表不含空白或填充符 ="),
         field("input_format", "segmented", "输入格式", default="文本", choices=INPUT_FORMATS,
               visible_when={"mode": "编码"}),
     ],
@@ -102,20 +107,10 @@ def base64_tool(text, mode="解码", table="标准", custom="", input_format="�
 )
 def base32_tool(text, mode="解码", custom="", input_format="文本"):
     t = custom or B32_STD
-    _check_table(t, 32)
+    _check_table(t, 32, padded=True)
     if mode == "编码":
         return _translate(base64.b32encode(to_bytes(text, input_format)).decode("ascii"), B32_STD, t)
-    s = re.sub(r"\s", "", text)
-    if not custom:
-        s = s.upper()
-    s = _translate(s, t, B32_STD).rstrip("=")
-    bad = set(s) - set(B32_STD)
-    if bad:
-        raise ToolError("包含码表以外的字符：%s" % " ".join(sorted(bad)[:10]))
-    try:
-        return show_both(base64.b32decode(s + "=" * (-len(s) % 8)))
-    except binascii.Error:
-        raise ToolError("长度不对：去掉 = 后的字符数不可能由 Base32 产生")
+    return show_both(b32decode(text, t, casefold=not custom))
 
 
 # ---------------------------------------------------------------- Base16
@@ -148,12 +143,12 @@ def base16_tool(text, mode="解码", upper=True, sep=""):
 
 def int_encode(data, table):
     n = int.from_bytes(data, "big")
-    out = ""
+    out = []
     while n:
         n, r = divmod(n, len(table))
-        out = table[r] + out
+        out.append(table[r])
     pad = len(data) - len(data.lstrip(b"\0"))        # 开头的 0 字节各记作一个码表首字符
-    return table[0] * pad + out
+    return table[0] * pad + "".join(reversed(out))
 
 
 def int_decode(text, table):

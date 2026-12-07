@@ -138,6 +138,7 @@ def parse_pe(data):
 @tool(
     "reverse.fileinfo", "ELF / PE 结构", "reverse", "5.2.0",
     summary="读取可执行文件的架构、位数、入口点与节表",
+    flowchart=["读取并识别文件签名", "按格式解析文件头", "读取架构、入口点与节表", "查看各节在文件中的范围"],
     principle="""
     逆向第一步是看文件的基本信息：什么架构（x86 / ARM）、多少位、从哪里开始执行、有哪些节（section）。
 
@@ -145,6 +146,8 @@ def parse_pe(data):
     - **PE**（Windows）：`.text`、`.data`、`.rdata`、`.rsrc` 资源。
 
     节的名字被改过（如加壳后变成 `UPX0`、`UPX1`）往往说明加了壳。相当于 `readelf -h -S` 或 `objdump -h`。
+
+    文件偏移表示字节在磁盘上的位置。入口点是加载后开始执行的位置，PE 使用相对虚拟地址（RVA）表示入口点。
     """,
     inputs=[field("file", "file", "ELF / PE 文件")],
     keywords=["elf", "pe", "readelf", "节", "section", "入口点"],

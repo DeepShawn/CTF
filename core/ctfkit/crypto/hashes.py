@@ -24,7 +24,9 @@ def digest(name, data):
 
 @tool(
     "hash.digest", "哈希计算", "hash", "3.4.0",
+    trace_when={},
     summary="MD5、SHA-1、SHA-2、SHA-3、BLAKE2、CRC32 一次全部算出",
+    flowchart=["选择文本或十六进制输入", "把输入转换为字节", "用各算法计算摘要或校验值", "按算法与位数查看结果"],
     principle="""
     哈希函数把任意长度的数据变成固定长度的“摘要”，有三个特点：
 
@@ -34,6 +36,9 @@ def digest(name, data):
 
     MD5 与 SHA-1 已能人为构造碰撞（两段不同数据得到相同摘要），不应再用于安全场合，但 CTF 中仍很常见。
     CRC32 不是密码学哈希，只用于校验数据是否损坏，很容易反推（见教材 1.5.3 CRC 碰撞）。
+
+    文本 `abc` 的 UTF-8 字节是 `61 62 63`。换成十六进制模式输入 `616263` 会得到同一结果，SHA-256 摘要以 `ba7816bf` 开头。
+    文本末尾的空格或换行也会参与计算。
     """,
     inputs=[text_input(placeholder="flag")],
     options=[field("input_format", "segmented", "输入格式", default="文本", choices=INPUT_FORMATS),
@@ -41,23 +46,34 @@ def digest(name, data):
     examples=[{"text": "abc"}],
     keywords=["hash", "md5", "sha1", "sha256", "crc32", "哈希", "摘要"],
 )
-def digest_tool(text, input_format="文本", upper=False):
+def digest_tool(text, input_format="文本", upper=False, *, _step=None):
     data = to_bytes(text, input_format)
+    if _step:
+        _step("准备输入字节", "按输入格式读取原始字节", input_format=input_format, data=data, length=len(data))
     rows = []
     for name in ALGORITHMS + ["crc32", "adler32"]:
         h = digest(name, data)
-        rows.append([name.upper().replace("_", "-"), len(h) * 4, h.upper() if upper else h])
+        label, bits = name.upper().replace("_", "-"), len(h) * 4
+        rendered = h.upper() if upper else h
+        rows.append([label, bits, rendered])
+        if _step:
+            _step("计算 %s" % label, "%s(data) → 十六进制" % label, algorithm_name=label, data=data, bits=bits, digest=rendered)
     return table(["算法", "位数", "结果"], rows)
 
 
 @tool(
     "hash.hmac", "HMAC", "hash", "3.4.0",
+    trace_when={},
     summary="带密钥的哈希：HMAC-MD5 / SHA-1 / SHA-256 / SHA-512",
+    flowchart=["将消息和密钥编码为 UTF-8", "选择哈希算法", "计算内层和外层哈希", "输出十六进制认证标签"],
     principle="""
     HMAC 是带密钥的哈希：`HMAC(K, m) = H((K ⊕ opad) ‖ H((K ⊕ ipad) ‖ m))`。
     它用来验证消息没有被篡改、且确实来自持有密钥的人，常见于 API 签名与 JWT（HS256 即 HMAC-SHA256）。
 
     与直接计算 `H(密钥 + 消息)` 不同，HMAC 不受长度扩展攻击（教材 3.4.2）影响。
+
+    接收方使用原始消息字节和同一密钥重算 HMAC，并用恒定时间比较检查标签。
+    工具以 UTF-8 处理消息与密钥。填入示例并选择 SHA-256，标签以 `f7bc83f4` 开头。
     """,
     inputs=[text_input("消息", placeholder="message")],
     options=[field("key", "string", "密钥", default="key"),
@@ -65,8 +81,21 @@ def digest_tool(text, input_format="文本", upper=False):
     examples=[{"text": "The quick brown fox jumps over the lazy dog", "key": "key", "algorithm": "sha256"}],
     keywords=["hmac", "签名"],
 )
-def hmac_tool(text, key="key", algorithm="sha256"):
-    return hmac.new(key.encode("utf-8"), text.encode("utf-8"), algorithm).hexdigest()
+def hmac_tool(text, key="key", algorithm="sha256", *, _step=None):
+    k, message = key.encode("utf-8"), text.encode("utf-8")
+    if not _step:
+        return hmac.new(k, message, algorithm).hexdigest()
+    size = hashlib.new(algorithm).block_size
+    _step("读取消息与密钥", "将文本编码为 UTF-8 字节", message=message, key=k, hash_name=algorithm, block_size=size)
+    normalized = (hashlib.new(algorithm, k).digest() if len(k) > size else k).ljust(size, b"\0")
+    _step("归一化密钥", "超长密钥先取摘要，再补 0 至哈希块长", key=normalized, block_size=size)
+    inner_key = bytes(byte ^ 0x36 for byte in normalized)
+    outer_key = bytes(byte ^ 0x5c for byte in normalized)
+    inner = hashlib.new(algorithm, inner_key + message).digest()
+    _step("计算内层摘要", "inner = H((K ⊕ ipad) ‖ message)", inner_key=inner_key, message=message, inner=inner)
+    tag = hashlib.new(algorithm, outer_key + inner).hexdigest()
+    _step("计算认证标签", "tag = H((K ⊕ opad) ‖ inner)", outer_key=outer_key, inner=inner, tag=tag)
+    return tag
 
 
 # ---------------------------------------------------------------- 类型识别
@@ -94,6 +123,7 @@ PREFIXES = [
 @tool(
     "hash.identify", "哈希类型识别", "hash", "3.4.1",
     summary="按长度、字符集与前缀推测是哪种哈希",
+    flowchart=["检查摘要字符串的前缀", "统计字符数并检查字符集", "列出符合格式的候选", "结合数据来源确认算法"],
     principle="""
     哈希值本身不带类型信息，只能根据**长度**和**格式**推测：
 
@@ -101,6 +131,9 @@ PREFIXES = [
     - `$1$`、`$6$` 开头的是 Linux `/etc/shadow` 中的加盐密码哈希；`$2a$`、`$2y$` 开头的是 bcrypt。
 
     同一长度可能对应多种算法，识别结果按常见程度排列，需要逐个尝试。
+
+    64 个十六进制字符表示 256 位。SHA-256、SHA3-256 和 BLAKE2s 都可能产生这种外观。
+    确认算法时查阅生成方文档，或用已知输入和摘要核对。
     """,
     inputs=[text_input("哈希值", placeholder="5f4dcc3b5aa765d61d8327deb882cf99")],
     examples=[{"text": "5f4dcc3b5aa765d61d8327deb882cf99"}],

@@ -39,6 +39,7 @@ CATEGORIES = {
 }
 
 FIELD_TYPES = ("text", "string", "number", "select", "segmented", "switch", "file")
+TRACE_ITEMS = 12  # 课堂示例展示前几次重复运算，并保留最终结果
 
 _TOOLS = {}
 
@@ -76,11 +77,13 @@ def mode(choices=("编码", "解码"), default=None, id="mode", label="模式"):
 
 
 def tool(id, title, category, chapter="", summary="", principle="", inputs=None, options=None,
-         examples=None, keywords=(), live=True):
+         examples=None, keywords=(), live=True, flowchart=(), trace_when=None):
     """登记一个工具。
 
     - ``summary``：一句话说明，显示在工具列表中；
     - ``principle``：原理讲解（Markdown），显示在工具页的“讲解”中；
+    - ``flowchart`` 存放按处理顺序排列的纯文本节点。
+    - ``trace_when`` 用字段的可选值限定逐步运行的模式。空字典表示所有模式。
     - ``examples``：示例参数，界面上的“填入示例”按钮使用，也用于自动测试；
     - ``live``：是否在输入变化时自动计算（耗时的爆破类工具设为 False）。
     """
@@ -100,6 +103,8 @@ def tool(id, title, category, chapter="", summary="", principle="", inputs=None,
             "chapter": chapter,
             "summary": summary,
             "principle": inspect.cleandoc(principle) if principle else "",
+            "flowchart": list(flowchart),
+            "traceWhen": trace_when,
             "inputs": list(inputs or [text_input()]),
             "options": list(options or []),
             "examples": list(examples or []),
@@ -212,6 +217,10 @@ def _validate_param(f, value):
 
 def run(id, params=None):
     """调用工具，返回 ``{"ok": True, "output": ...}`` 或 ``{"ok": False, "error": ...}``。"""
+    return _run(id, params)
+
+
+def _run(id, params, step=None):
     try:
         t = get(id)
         p = defaults(t)
@@ -223,6 +232,15 @@ def run(id, params=None):
             key = f["id"]
             if key in p or f["type"] == "file":
                 checked[key] = _validate_param(f, decode_param(p.get(key)))
+        if step is not None:
+            allowed = t["traceWhen"]
+            if allowed is None:
+                raise ToolError("此工具暂无逐步运行")
+            for f in t["inputs"] + t["options"]:
+                key = f["id"]
+                if key in allowed and checked.get(key) not in allowed[key]:
+                    raise ToolError("逐步运行时，请将%s设为%s" % (f["label"], " / ".join(allowed[key])))
+            checked["_step"] = step
         return {"ok": True, "output": normalize(t["fn"](**checked))}
     except ToolError as e:
         return {"ok": False, "error": str(e)}
@@ -230,8 +248,34 @@ def run(id, params=None):
         return {"ok": False, "error": "%s: %s" % (type(e).__name__, e)}
 
 
-def run_json(id, params_json):
-    """供 Web（Pyodide）与移动端调用：参数和结果都是 JSON 字符串。"""
+def _trace_value(value):
+    if isinstance(value, (bytes, bytearray)):
+        preview = value[:64].hex(" ") or "（空字节串）"
+        return preview + (" …（共 %d 字节）" % len(value) if len(value) > 64 else "")
+    if isinstance(value, str):
+        preview = repr(value[:160])
+        return preview if len(value) <= 160 and len(preview) <= 200 else preview[:200] + " …（共 %d 字符）" % len(value)
+    if isinstance(value, int) and value.bit_length() > 512:
+        value = hex(value)
+    text = str(value)
+    return text if len(text) <= 200 else text[:200] + " …"
+
+
+def trace(id, params=None):
+    """运行同一工具，附带逐步运行视图所需的变量快照。"""
+    steps = []
+
+    def step(title, algorithm, **variables):
+        steps.append({"title": title, "algorithm": algorithm,
+                      "variables": [[name, _trace_value(value)] for name, value in variables.items()]})
+
+    result = _run(id, params, step)
+    if result["ok"]:
+        result["steps"] = steps
+    return result
+
+
+def _call_json(call, id, params_json):
     try:
         params = json.loads(params_json) if params_json else {}
         if not isinstance(params, dict):
@@ -239,8 +283,16 @@ def run_json(id, params_json):
     except (TypeError, ValueError):
         result = {"ok": False, "error": "参数必须是有效的 JSON 对象"}
     else:
-        result = run(id, params)
+        result = call(id, params)
     return json.dumps(result, ensure_ascii=False)
+
+
+def run_json(id, params_json):
+    return _call_json(run, id, params_json)
+
+
+def trace_json(id, params_json):
+    return _call_json(trace, id, params_json)
 
 
 def source(id):

@@ -13,14 +13,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ctfkit.app.Ctfkit
 import com.ctfkit.app.Field
 import com.ctfkit.app.Tool
 import com.tesseraui.Tessera
+import com.tesseraui.TesseraRadius
+import com.tesseraui.TesseraSpace
 import com.tesseraui.TesseraText
 import com.tesseraui.components.*
+import com.tesseraui.icons.TesseraIcon
 import com.tesseraui.icons.TesseraIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,13 +47,17 @@ fun ToolScreen(toolId: String, onBack: () -> Unit) {
     }
     var output by remember(toolId) { mutableStateOf<JSONObject?>(null) }
     var running by remember(toolId) { mutableStateOf(false) }
-    var showSource by remember(toolId) { mutableStateOf(false) }
+    var explainTab by remember(toolId) { mutableIntStateOf(0) }
     var sourceText by remember(toolId) { mutableStateOf<String?>(null) }
+    val playback = remember(toolId) { TracePlayback() }
+    val tabs = if (t.traceWhen != null) listOf("原理", "逐步运行", "Python 代码") else listOf("原理", "Python 代码")
+
+    fun readParams() = JSONObject().apply { values.forEach { (key, value) -> put(key, value) } }
 
     fun run() {
         running = true
         scope.launch {
-            val params = JSONObject().apply { values.forEach { (k, v) -> put(k, v) } }
+            val params = readParams()
             val r = withContext(Dispatchers.IO) { Ctfkit.run(toolId, params) }
             output = r
             running = false
@@ -115,22 +125,30 @@ fun ToolScreen(toolId: String, onBack: () -> Unit) {
                 TesseraText("讲解", style = Tessera.type.title3)
                 Spacer(Modifier.height(8.dp))
                 TesseraSegmentedControl(
-                    options = listOf("原理", "Python 代码"),
-                    selectedIndex = if (showSource) 1 else 0,
+                    options = tabs,
+                    selectedIndex = explainTab,
                     onSelect = { idx ->
-                        showSource = idx == 1
-                        if (idx == 1 && sourceText == null) {
+                        explainTab = idx
+                        if (idx == tabs.lastIndex && sourceText == null) {
                             scope.launch { sourceText = withContext(Dispatchers.IO) { Ctfkit.source(toolId) } }
                         }
                     }, small = true,
                 )
                 Spacer(Modifier.height(10.dp))
-                if (!showSource) {
-                    MarkdownText(t.principle)
-                } else {
-                    val s = sourceText
-                    if (s == null) TesseraSkeleton(Modifier.fillMaxWidth().height(200.dp))
-                    else CodeBlock(s)
+                when (tabs[explainTab]) {
+                    "原理" -> {
+                        if (t.flowchart.isNotEmpty()) {
+                            Flowchart(t.flowchart)
+                            Spacer(Modifier.height(TesseraSpace.s4))
+                        }
+                        MarkdownText(t.principle)
+                    }
+                    "逐步运行" -> TracePanel(t, playback, ::readParams)
+                    else -> {
+                        val s = sourceText
+                        if (s == null) TesseraSkeleton(Modifier.fillMaxWidth().height(200.dp))
+                        else CodeBlock(s)
+                    }
                 }
             }
             Spacer(Modifier.height(40.dp))
@@ -192,7 +210,7 @@ private fun OutputView(output: JSONObject?, running: Boolean) {
 }
 
 @Composable
-private fun RenderOutput(o: JSONObject) {
+internal fun RenderOutput(o: JSONObject) {
     when (o.getString("type")) {
         "text" -> CodeBlock(o.getString("value"))
         "code" -> CodeBlock(o.getString("value"))
@@ -247,6 +265,25 @@ private fun CodeBlock(text: String) {
             .padding(12.dp).horizontalScroll(rememberScrollState())
     ) {
         TesseraText(text, style = Tessera.type.bodySm.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+    }
+}
+
+@Composable
+private fun Flowchart(steps: List<String>) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(TesseraSpace.s1),
+    ) {
+        TesseraText("流程图", modifier = Modifier.align(Alignment.Start).semantics { heading() },
+            style = Tessera.type.title3)
+        for ((index, step) in steps.withIndex()) {
+            if (index > 0) {
+                TesseraIcon(TesseraIcons.ArrowDown, contentDescription = null, tint = Tessera.colors.accentText)
+            }
+            TesseraText(step, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(TesseraRadius.md))
+                .background(Tessera.colors.fillDefault).padding(TesseraSpace.s3),
+                style = Tessera.type.label, textAlign = TextAlign.Center)
+        }
     }
 }
 

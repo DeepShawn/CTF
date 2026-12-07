@@ -3,7 +3,7 @@
 import math
 from collections import Counter
 
-from ..registry import ToolError, field, tool
+from ..registry import TRACE_ITEMS, ToolError, field, tool
 from ..util import fields, parse_int, show, i2b
 from .nt import crt, factor, invert, is_prime
 
@@ -43,14 +43,24 @@ class Curve:
         x = (lam * lam - P[0] - Q[0]) % p
         return x, (lam * (P[0] - x) - P[1]) % p
 
-    def mul(self, k, P):
+    def mul(self, k, P, *, step=None):
         if k < 0:
-            return self.mul(-k, self.neg(P))
+            negative = self.neg(P)
+            if step:
+                step("处理负标量", "k·P = |k|·(−P)", k=k, P=P, negative_P=negative)
+            return self.mul(-k, negative, step=step)
         R = None
+        index = 0
         while k:                                                            # 倍加法（double-and-add）
-            if k & 1:
+            bit = k & 1
+            if bit:
                 R = self.add(R, P)
-            P = self.add(P, P)
+            doubled = self.add(P, P)
+            if step and index < TRACE_ITEMS:
+                step("处理标量位 %d" % index, "低位为 1 时 R ← R + P，随后令 P ← P + P 并右移标量",
+                     k=k, bit=bit, P=P, R=R, next_P=doubled)
+                index += 1
+            P = doubled
             k >>= 1
         return R
 
@@ -129,10 +139,15 @@ ECC_OPS = ["P + Q", "k · P", "检查点是否在曲线上", "点 P 的阶", "�
 
 @tool(
     "modern.ecc", "椭圆曲线计算器", "modern", "3.3.5～3.3.7",
+    trace_when={"op": ECC_OPS[:3]},
     summary="点加、倍点、点的阶，以及小阶情况下的椭圆曲线离散对数（BSGS + Pohlig–Hellman）",
+    flowchart=["输入曲线参数与点 P", "检查曲线参数和点坐标", "按标量 k 做倍点与点加", "读取结果坐标"],
     principle="""
     椭圆曲线 `y² = x³ + a·x + b (mod p)` 上的点可以“相加”：过 P、Q 作直线交曲线于第三点，再关于 x 轴对称。
     `k·P` 就是 P 自加 k 次，用“倍加法”只需 log k 步。
+
+    选 `k · P`，输入 `P = (3, 6)`、`k = 2`，曲线参数为 `a = 2`、`b = 3`、`p = 97`。
+    得到 `(80, 10)`。把结果代入曲线方程，两边模 97 的余数都为 3。
 
     ECC 的安全性基于**椭圆曲线离散对数问题**：已知 P 和 Q = k·P，求 k 很难。但在下面的情况下可以求解：
 
@@ -157,7 +172,7 @@ ECC_OPS = ["P + Q", "k · P", "检查点是否在曲线上", "点 P 的阶", "�
     keywords=["ecc", "椭圆曲线", "ecdlp", "pohlig", "bsgs", "离散对数"],
     live=False,
 )
-def ecc_tool(text, op=ECC_OPS[0], Q="", k="2", a="2", b="3", p="97", order=""):
+def ecc_tool(text, op=ECC_OPS[0], Q="", k="2", a="2", b="3", p="97", order="", *, _step=None):
     pp = parse_int(p, "p")
     if not is_prime(pp):
         raise ToolError("p 应为素数")
@@ -168,15 +183,26 @@ def ecc_tool(text, op=ECC_OPS[0], Q="", k="2", a="2", b="3", p="97", order=""):
     fmt = lambda R: "无穷远点 O" if R is None else "(%d, %d)" % R   # noqa: E731
     if not E.on_curve(P):
         raise ToolError("P%s 不在曲线 y² = x³ + %dx + %d (mod %d) 上" % (fmt(P), E.a, E.b, pp))
+    if _step:
+        x, y = P
+        _step("检查点 P", "y² mod p = (x³ + a·x + b) mod p", P=P, a=E.a, b=E.b, p=pp,
+              left=y * y % pp, right=(pow(x, 3, pp) + E.a * x + E.b) % pp)
     if op == "检查点是否在曲线上":
         return fields([["结果", "P 在曲线上"]])
     if op == "P + Q":
         QQ = parse_point(Q, "Q")
         if not E.on_curve(QQ):
             raise ToolError("Q 不在曲线上")
-        return fields([["P + Q", fmt(E.add(P, QQ))]])
+        R = E.add(P, QQ)
+        if _step:
+            _step("计算点和", "在模 p 的有限域中应用椭圆曲线点加法", P=P, Q=QQ, R=R)
+        return fields([["P + Q", fmt(R)]])
     if op == "k · P":
-        return fields([["k · P", fmt(E.mul(parse_int(k, "k"), P))]])
+        scalar = parse_int(k, "k")
+        R = E.mul(scalar, P, step=_step)
+        if _step:
+            _step("输出标量乘积", "取倍加法的累积点 R", k=scalar, P=P, R=fmt(R))
+        return fields([["k · P", fmt(R)]])
     n_hint = parse_int(order, "群的阶") if order.strip() else None
     n = point_order(E, P, n_hint)
     if op == "点 P 的阶":

@@ -57,7 +57,7 @@ python3 -m unittest discover -s tests -v
 
 ## 新增工具
 
-1. 在对应模块中写一个函数，用 `@tool(...)` 登记（参考已有工具，`principle` 必须写原理讲解）；
+1. 在对应模块中写一个函数，用 `@tool(...)` 登记并在 `principle` 中填写原理讲解。可以在 `flowchart` 中提供按处理顺序排列的纯文本步骤，Web、Android 和 `ctfkit info` 会显示这些步骤。
 2. 新模块要在 [ctfkit/tools.py](ctfkit/tools.py) 中导入；
 3. 在 `examples` 中至少给一个示例，测试会自动运行它；
 4. 运行测试。界面不需要修改。

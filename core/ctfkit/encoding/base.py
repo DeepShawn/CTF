@@ -8,7 +8,7 @@ import base64
 import binascii
 import re
 
-from ..registry import ToolError, field, mode, text_input, tool
+from ..registry import TRACE_ITEMS, ToolError, field, mode, text_input, tool
 from ..util import B64_STD, INPUT_FORMATS, b64decode, padded_base_input, show_both, to_bytes
 
 B64_URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -42,7 +42,9 @@ def b64encode(data, table=B64_STD):
 
 @tool(
     "encoding.base64", "Base64 编码 / 解码", "encoding", "1.1.1",
+    trace_when={},
     summary="最常见的编码；支持 URL 安全码表与自定义码表（换表 Base64）",
+    flowchart=["选择标准、URL 安全或自定义码表", "把字符换成 6 位索引", "按 8 位还原字节", "显示文本或字节内容"],
     principle="""
     Base64 把每 3 个字节（24 位）分成 4 组、每组 6 位，每组的值 0～63 去码表里查一个字符。
     最后不足 3 个字节时补 0，并用 `=` 把结果补到 4 的倍数。
@@ -53,6 +55,8 @@ def b64encode(data, table=B64_STD):
 
     **换表 Base64**：出题人把 64 个字符打乱顺序。知道新码表后，选择“自定义”并填入即可。
     逆向题里看到一段 64 个不重复字符的字符串，通常就是新码表。
+
+    标准码表下 `SGk=` 解码为 `48 69` 两个字节，按 ASCII 读取为 `Hi`。末尾的 `=` 标记最后一组少了一个原始字节。
     """,
     inputs=[text_input(placeholder="ZmxhZ3toZWxsb30=")],
     options=[
@@ -66,12 +70,32 @@ def b64encode(data, table=B64_STD):
     examples=[{"text": "ZmxhZ3toZWxsb30=", "mode": "解码"}, {"text": "flag{hello}", "mode": "编码"}],
     keywords=["base64", "b64", "换表"],
 )
-def base64_tool(text, mode="解码", table="标准", custom="", input_format="文本"):
+def base64_tool(text, mode="解码", table="标准", custom="", input_format="文本", *, _step=None):
     t = {"标准": B64_STD, "URL 安全": B64_URL}.get(table, custom)
     _check_table(t, 64, padded=True)
     if mode == "编码":
-        return b64encode(to_bytes(text, input_format), t)
-    return show_both(b64decode(text, t))
+        data = to_bytes(text, input_format)
+        encoded = b64encode(data, t)
+        if _step:
+            _base64_steps(_step, data, encoded, t, mode)
+        return encoded
+    data = b64decode(text, t)
+    if _step:
+        _base64_steps(_step, data, "".join(text.split()), t, mode)
+    return show_both(data)
+
+
+def _base64_steps(step, data, encoded, alphabet, mode):
+    encode = mode == "编码"
+    step("读取输入", "把输入读成字节" if encode else "去除输入中的空白", mode=mode,
+         alphabet=alphabet, **({"data": data} if encode else {"encoded": encoded}))
+    for offset in range(0, min(len(encoded), 4 * TRACE_ITEMS), 4):
+        chars = encoded[offset:offset + 4]
+        indices = [alphabet.index(ch) for ch in chars.rstrip("=")]
+        block = offset // 4
+        step("第 %d 组" % (block + 1), "每 6 位查一次码表，末组用 = 对齐" if encode else "查表得到 6 位值，再按 8 位还原字节",
+             group=chars, indices=indices, bits=" ".join(format(n, "06b") for n in indices), data=data[3 * block:3 * block + 3])
+    step("输出结果", "拼接所有分组", **({"result": encoded} if encode else {"result": data}))
 
 
 # ---------------------------------------------------------------- Base32

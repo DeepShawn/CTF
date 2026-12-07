@@ -6,6 +6,8 @@
 
 文中的代码在 [snippets/](snippets/) 中有完整版本，已在 Python 2.7.18 和 Python 3.13 上运行通过。
 
+教材第 3 章的学习顺序、流程图和验算示例见[密码学入门](../docs/cryptography.md)。
+
 | 序号 | 知识点 | 教材章节 |
 |---|---|---|
 | 1 | [Python 2 与 Python 3 的区别](#1-python-2-与-python-3-的区别) | 0.4.1 |

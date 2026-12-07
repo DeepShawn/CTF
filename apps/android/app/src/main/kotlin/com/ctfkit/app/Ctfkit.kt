@@ -15,6 +15,8 @@ data class Tool(
     val id: String, val title: String, val category: String, val chapter: String,
     val summary: String, val principle: String, val module: String, val live: Boolean,
     val inputs: List<Field>, val options: List<Field>, val examples: List<Map<String, Any?>>,
+    val flowchart: List<String> = emptyList(),
+    val traceWhen: Map<String, List<String>>? = null,
 )
 
 data class Category(val key: String, val title: String, val chapter: String)
@@ -38,20 +40,19 @@ object Ctfkit {
         }.toList()
     }
 
+    private fun conditions(o: JSONObject): Map<String, List<String>> = o.keys().asSequence().associateWith { key ->
+        val value = o.get(key)
+        if (value is JSONArray) List(value.length()) { value.getString(it) } else listOf(value.toString())
+    }
+
     private fun field(o: JSONObject): Field {
-        val choices = o.optJSONArray("choices")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
-        val vw = mutableMapOf<String, List<String>>()
-        o.optJSONObject("visibleWhen")?.let { w ->
-            w.keys().forEach { k ->
-                val v = w.get(k)
-                vw[k] = if (v is JSONArray) List(v.length()) { v.getString(it) } else listOf(v.toString())
-            }
-        }
+        val choices = o.optJSONArray("choices")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
         return Field(
             o.getString("id"), o.getString("type"), o.optString("label", ""),
             if (o.has("default")) o.get("default") else null, choices,
             o.optString("help", ""), o.optString("placeholder", ""),
-            if (o.has("min")) o.getInt("min") else null, if (o.has("max")) o.getInt("max") else null, vw,
+            if (o.has("min")) o.getInt("min") else null, if (o.has("max")) o.getInt("max") else null,
+            o.optJSONObject("visibleWhen")?.let(::conditions).orEmpty(),
         )
     }
 
@@ -66,10 +67,12 @@ object Ctfkit {
                     e.keys().asSequence().associateWith { e.get(it) }
                 }
             }
+            val flowchart = o.optJSONArray("flowchart")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
             Tool(
                 o.getString("id"), o.getString("title"), o.getString("category"), o.optString("chapter", ""),
                 o.optString("summary", ""), o.optString("principle", ""), o.optString("module", ""),
-                o.optBoolean("live", true), fields("inputs"), fields("options"), examples,
+                o.optBoolean("live", true), fields("inputs"), fields("options"), examples, flowchart,
+                o.optJSONObject("traceWhen")?.let(::conditions),
             )
         }
     }
@@ -77,6 +80,9 @@ object Ctfkit {
     /** 运行工具，返回 JSON 字符串（与 Web 端一致）。应在后台线程调用。 */
     fun run(toolId: String, params: JSONObject): JSONObject =
         JSONObject(bridge.callAttr("run", toolId, params.toString()).toString())
+
+    fun trace(toolId: String, params: JSONObject): JSONObject =
+        JSONObject(bridge.callAttr("trace", toolId, params.toString()).toString())
 
     fun source(toolId: String): String = bridge.callAttr("source", toolId).toString()
 }

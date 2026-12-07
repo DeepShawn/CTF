@@ -33,6 +33,10 @@ CTFKit 是一个 CTF（夺旗赛）工具包。它按参考教材的章节编排
 
 v0.1 包含教材 1.1 编码、3.1 古典密码、3.4 哈希三部分，共 42 个工具。每个工具都附原理讲解，网页中可以直接查看它实际运行的 Python 代码。
 
+按教材 3.1～3.4 学习时，可以从流程图和验算示例开始。[密码学入门](docs/cryptography.md)
+
+Web 和 Android 的密码学工具页提供“逐步运行”。可以按步骤查看算法和变量值，并将当前步骤保存为 PNG。
+
 ## 目录
 
 | 目录 | 内容 |
@@ -40,6 +44,7 @@ v0.1 包含教材 1.1 编码、3.1 古典密码、3.4 哈希三部分，共 42 �
 | [core/](core/) | Python 包 `ctfkit`：全部工具算法、命令行、单元测试 |
 | [apps/web/](apps/web/) | Web 版（TesseraUI + Pyodide），由 `scripts/build_web.py` 构建 |
 | [env/docker/](env/docker/) | Docker 完整环境 |
+| [docs/](docs/) | 密码学入门、流程图与验算示例 |
 | [plan/](plan/) | 计划文档与讲解示例 |
 | vendor/TesseraUI | 界面库（Git 子模块，固定在 v0.6.0） |
 

@@ -1,16 +1,30 @@
 """对称密码工具（教材 3.2）：XOR、RC4、AES / DES / 3DES、填充。"""
 
-from ..registry import ToolError, field, text_input, tool
+from ..registry import TRACE_ITEMS, ToolError, field, text_input, tool
 from ..util import DATA_FORMATS, ENGLISH_FREQ, OUTPUT_FORMATS, english_score, fields, find_flags, from_bytes, printable_ratio, show, table, to_bytes
 from .ciphers import AES, DES, PADS, TripleDES, mode_decrypt, mode_encrypt, pad, rc4, unpad
 
 # ---------------------------------------------------------------- XOR
 
 
-def xor_with(data, key):
+def xor_with(data, key, *, step=None):
     if not key:
         raise ToolError("密钥不能为空")
-    return bytes(b ^ key[i % len(key)] for i, b in enumerate(data))
+    result = bytes(b ^ key[i % len(key)] for i, b in enumerate(data))
+    if step:
+        step("读取数据与密钥", "按选择的格式读取字节，密钥下标按长度循环", data=data, key=key, key_length=len(key))
+        for i in range(min(len(data), TRACE_ITEMS)):
+            key_index = i % len(key)
+            step("异或字节 %d" % (i + 1), "result[i] = data[i] ⊕ key[i mod len(key)]",
+                 i=i, data_byte=data[i:i + 1], key_index=key_index, key_byte=key[key_index:key_index + 1], result=result[i:i + 1])
+    return result
+
+
+def _format_result(data, fmt, step):
+    result = from_bytes(data, fmt)
+    if step:
+        step("输出结果", "按所选格式显示结果字节", output_format=fmt, length=len(data), data=data, result=result)
+    return result
 
 
 def hamming(a, b):
@@ -66,12 +80,17 @@ XOR_MODES = ["已知密钥", "单字节密钥爆破", "已知明文求密钥", "
 
 @tool(
     "modern.xor", "XOR 异或", "modern", "3.2.2",
+    trace_when={"mode": ["已知密钥"]},
     summary="已知密钥异或；单字节爆破；已知明文求密钥；重复密钥破解",
+    flowchart=["选择已知密钥模式", "把数据和密钥读成字节", "逐字节与密钥异或", "按输出格式显示结果"],
     principle="""
     异或（XOR，⊕）按位比较：相同为 0，不同为 1。它有两个关键性质：
 
     - `a ⊕ k ⊕ k = a`：同一个密钥异或两次就还原，所以加密和解密是同一个操作；
     - `明文 ⊕ 密文 = 密钥`：只要知道一段明文（比如 flag 开头的 `flag{`），就能求出对应位置的密钥。
+
+    数据 `41` 与密钥 `20` 都选十六进制。`01000001 ⊕ 00100000 = 01100001`，输出是 `61`。
+    把 `61` 与同一字节再异或一次，就会回到 `41`。
 
     **常见题型**：
 
@@ -93,12 +112,13 @@ XOR_MODES = ["已知密钥", "单字节密钥爆破", "已知明文求密钥", "
               {"text": "0d09180c1e0104172602162619000f0e170a0207150e18", "mode": "已知明文求密钥", "known": "flag{"}],
     keywords=["xor", "异或", "单字节", "重复密钥"],
 )
-def xor_tool(text, mode="已知密钥", input_format="十六进制", key="", key_format="文本", known="flag{", output_format="文本"):
+def xor_tool(text, mode="已知密钥", input_format="十六进制", key="", key_format="文本", known="flag{", output_format="文本", *, _step=None):
     data = to_bytes(text, input_format)
     if not data:
         raise ToolError("请输入数据")
     if mode == "已知密钥":
-        return from_bytes(xor_with(data, to_bytes(key, key_format)), output_format)
+        result = xor_with(data, to_bytes(key, key_format), step=_step)
+        return _format_result(result, output_format, _step)
     if mode == "单字节密钥爆破":
         rows = []
         for k in range(256):
@@ -141,7 +161,9 @@ def xor_tool(text, mode="已知密钥", input_format="十六进制", key="", key
 
 @tool(
     "modern.rc4", "RC4", "modern", "3.2.3",
+    trace_when={},
     summary="流密码 RC4 加密 / 解密（同一个操作）",
+    flowchart=["把密钥和数据读成字节", "用密钥调度初始化 S 盒", "生成密钥流并按设置丢弃前缀", "把密钥流与数据逐字节异或"],
     principle="""
     RC4 是流密码：用密钥生成一串伪随机的“密钥流”，再与数据逐字节异或，所以加密和解密是同一个操作。
 
@@ -150,6 +172,9 @@ def xor_tool(text, mode="已知密钥", input_format="十六进制", key="", key
 
     逆向题中看到长度为 256 的数组初始化、再用 `i`、`j` 两个下标交换的循环，多半是 RC4。
     RC4 的前几个字节有统计偏差，有的实现会丢弃前 N 个字节（RC4-drop），可在“丢弃字节数”中设置。
+
+    输入十六进制 `bbf316e8d940af0ad3`，密钥使用文本 `Key`，丢弃字节数为 0，得到 `Plaintext`。
+    这是用于学习和核对历史数据的公开算例。现代协议通常使用带认证的加密方案，如 AES-GCM 或 ChaCha20-Poly1305。
     """,
     inputs=[text_input("数据")],
     options=[field("input_format", "segmented", "数据格式", default="十六进制", choices=DATA_FORMATS),
@@ -160,11 +185,12 @@ def xor_tool(text, mode="已知密钥", input_format="十六进制", key="", key
     examples=[{"text": "bbf316e8d940af0ad3", "key": "Key"}],
     keywords=["rc4", "arc4", "流密码"],
 )
-def rc4_tool(text, input_format="十六进制", key="key", key_format="文本", drop=0, output_format="文本"):
+def rc4_tool(text, input_format="十六进制", key="key", key_format="文本", drop=0, output_format="文本", *, _step=None):
     k = to_bytes(key, key_format)
     if not k:
         raise ToolError("密钥不能为空")
-    return from_bytes(rc4(k, to_bytes(text, input_format), int(drop)), output_format)
+    result = rc4(k, to_bytes(text, input_format), int(drop), step=_step)
+    return _format_result(result, output_format, _step)
 
 
 # ---------------------------------------------------------------- 分组密码
@@ -173,9 +199,22 @@ ALGOS = {"AES": AES, "DES": DES, "3DES": TripleDES}
 MODES = ["ECB", "CBC", "CFB", "OFB", "CTR"]
 
 
+def _padding_step(step, scheme, bs, data, result, *, remove=False):
+    if remove:
+        tail = data[len(result):]
+        step("去除填充", "按 %s 规则验证末尾字节并去除填充" % scheme,
+             block_size=bs, padding=tail, removed=len(tail), result=result)
+    else:
+        tail = result[len(data):]
+        step("添加填充", "按 %s 规则补齐末块" % scheme,
+             block_size=bs, length=len(data), added=len(tail), padding=tail, result=result)
+
+
 @tool(
     "modern.block", "AES / DES / 3DES", "modern", "3.2.5～3.2.8",
+    trace_when={},
     summary="分组密码加密 / 解密：ECB、CBC、CFB、OFB、CTR 模式与多种填充",
+    flowchart=["按输入格式解码为字节", "核对算法、模式、密钥与 IV", "按模式加解密并处理填充", "按输出格式显示结果"],
     principle="""
     分组密码每次加密固定长度的一块（AES 16 字节、DES 8 字节）。数据更长时按“模式”把多块串起来：
 
@@ -190,6 +229,12 @@ MODES = ["ECB", "CBC", "CFB", "OFB", "CTR"]
 
     **密钥长度**：AES 为 16 / 24 / 32 字节，DES 为 8 字节，3DES 为 16 或 24 字节。
     题目给出的密钥是文本还是十六进制要看清楚。本工具是纯 Python 实现，结果与 pycryptodome 一致，适合处理题目中的小数据。
+
+    `41` 作为文本是两个字节，作为十六进制是一个字节。密钥长度按解码后的字节数计算。
+    CBC、CFB、OFB 的 IV 和本工具的 CTR 初始计数器都是一个分组长。AES 中这些值占 16 字节，写成十六进制有 32 个字符。
+
+    第一个示例把 `flag{aes_cbc_mode}` 以 AES-CBC 和 PKCS#7 加密，输出 Base64。
+    将结果用于解密时，将数据格式切换为 Base64、输出格式切换为文本，算法、模式、密钥、IV 和填充沿用加密时的值。
     """,
     inputs=[text_input("数据")],
     options=[field("action", "segmented", "操作", default="解密", choices=["加密", "解密"]),
@@ -210,7 +255,7 @@ MODES = ["ECB", "CBC", "CFB", "OFB", "CTR"]
     keywords=["aes", "des", "3des", "cbc", "ecb", "ctr", "分组", "对称"],
 )
 def block_tool(text, action="解密", algorithm="AES", mode="CBC", key="", key_format="文本", iv="", iv_format="十六进制",
-               padding="PKCS#7", input_format="Base64", output_format="文本"):
+               padding="PKCS#7", input_format="Base64", output_format="文本", *, _step=None):
     cls = ALGOS[algorithm]
     k = to_bytes(key, key_format)
     try:
@@ -222,25 +267,38 @@ def block_tool(text, action="解密", algorithm="AES", mode="CBC", key="", key_f
     if mode != "ECB":
         ivb = to_bytes(iv, iv_format) if iv else bytes(bs)
     data = to_bytes(text, input_format)
+    if _step:
+        _step("准备分组运算", "按输入格式读取数据、密钥及模式参数", action=action, cipher=algorithm, mode=mode,
+              block_size=bs, key=k, iv=ivb, data=data)
     try:
         if action == "加密":
             if mode in ("ECB", "CBC") and padding != "不填充":
-                data = pad(data, bs, padding)
-            return from_bytes(mode_encrypt(cipher, mode, data, ivb), output_format)
-        out = mode_decrypt(cipher, mode, data, ivb)
+                padded = pad(data, bs, padding)
+                if _step:
+                    _padding_step(_step, padding, bs, data, padded)
+                data = padded
+            return _format_result(mode_encrypt(cipher, mode, data, ivb, step=_step), output_format, _step)
+        out = mode_decrypt(cipher, mode, data, ivb, step=_step)
         if mode in ("ECB", "CBC") and padding != "不填充":
             try:
-                out = unpad(out, bs, padding)
+                unpadded = unpad(out, bs, padding)
             except ValueError as e:
-                return [fields([["提示", str(e) + "。下面是未去除填充的结果"]]), from_bytes(out, output_format)]
-        return from_bytes(out, output_format)
+                if _step:
+                    _step("填充检查失败", "保留完整解密结果", padding=padding, error=str(e), data=out)
+                return [fields([["提示", str(e) + "。下面是未去除填充的结果"]]), _format_result(out, output_format, _step)]
+            if _step:
+                _padding_step(_step, padding, bs, out, unpadded, remove=True)
+            out = unpadded
+        return _format_result(out, output_format, _step)
     except ValueError as e:
         raise ToolError(str(e))
 
 
 @tool(
     "modern.padding", "填充", "modern", "3.2.7",
+    trace_when={},
     summary="PKCS#7、零填充、ANSI X9.23、ISO/IEC 7816-4 的添加与检查",
+    flowchart=["把十六进制输入读成字节", "选择块长与填充方式", "按规则补齐或检查末块", "输出处理后的十六进制"],
     principle="""
     分组密码要求数据长度是块长（AES 16、DES 8）的整数倍，不足时按约定补齐：
 
@@ -253,6 +311,9 @@ def block_tool(text, action="解密", algorithm="AES", mode="CBC", key="", key_f
 
     PKCS#7 在长度恰好是块长倍数时也要补一整块（16 个 `0x10`），这样解密时才能无歧义地去掉填充。
     检查时，数据必须按块对齐。除了零填充，末块还必须含有该方式规定的填充字节。
+
+    `66 6c 61 67` 共 4 字节，块长为 16 时还差 12 字节。PKCS#7 在末尾加 12 个 `0c`。
+    将生成的数据用于“检查并去除”，得到原来的 `666c6167`。
     """,
     inputs=[text_input("数据（十六进制）", placeholder="666c6167")],
     options=[field("action", "segmented", "操作", default="添加填充", choices=["添加填充", "检查并去除"]),
@@ -261,12 +322,20 @@ def block_tool(text, action="解密", algorithm="AES", mode="CBC", key="", key_f
     examples=[{"text": "666c6167", "action": "添加填充"}],
     keywords=["padding", "pkcs7", "填充"],
 )
-def padding_tool(text, action="添加填充", scheme="PKCS#7", block=16):
+def padding_tool(text, action="添加填充", scheme="PKCS#7", block=16, *, _step=None):
     data = to_bytes(text, "十六进制")
     bs = int(block)
+    if _step:
+        _step("读取数据和块长", "每两位十六进制字符转成一个字节", data=data, length=len(data), block_size=bs, scheme=scheme)
     if action == "添加填充":
-        return pad(data, bs, scheme).hex()
+        result = pad(data, bs, scheme)
+        if _step:
+            _padding_step(_step, scheme, bs, data, result)
+        return result.hex()
     try:
-        return fields([["去除填充后", unpad(data, bs, scheme).hex()], ["填充正确", "是"]])
+        result = unpad(data, bs, scheme)
     except ValueError as e:
         raise ToolError(str(e))
+    if _step:
+        _padding_step(_step, scheme, bs, data, result, remove=True)
+    return fields([["去除填充后", result.hex()], ["填充正确", "是"]])

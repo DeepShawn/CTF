@@ -4,6 +4,8 @@
 代码按标准（FIPS-197、FIPS 46-3）逐步实现，用标准测试向量验证；速度比 C 实现慢得多，只适合处理题目中的小数据。
 """
 
+from ..registry import TRACE_ITEMS
+
 # ================================================================ AES（FIPS-197）
 
 SBOX = [0] * 256
@@ -101,26 +103,45 @@ class AES:
         self.rk = aes_expand_key(bytes(key))
         self.nr = len(self.rk) - 1
 
-    def encrypt_block(self, block):
+    def encrypt_block(self, block, *, step=None):
         if len(block) != self.block_size:
             raise ValueError("AES 数据块必须是 16 字节")
         s = [a ^ b for a, b in zip(block, self.rk[0])]
+        if step:
+            step("AES 初始轮密钥加", "state = block ⊕ round_key[0]", block=block, round_key=bytes(self.rk[0]), state=bytes(s))
         for r in range(1, self.nr + 1):
-            s = _shift_rows([SBOX[b] for b in s])          # 字节代换 + 行移位
-            if r != self.nr:
-                s = _mix_columns(s)                         # 列混合（最后一轮没有）
-            s = [a ^ b for a, b in zip(s, self.rk[r])]      # 轮密钥加
+            substituted = [SBOX[b] for b in s]
+            shifted = _shift_rows(substituted)
+            mixed = _mix_columns(shifted) if r != self.nr else shifted
+            s = [a ^ b for a, b in zip(mixed, self.rk[r])]
+            if step:
+                names = ["SubBytes", "ShiftRows"]
+                states = {"sub_bytes": bytes(substituted), "shift_rows": bytes(shifted)}
+                if r != self.nr:
+                    names.append("MixColumns")
+                    states["mix_columns"] = bytes(mixed)
+                step("AES 加密第 %d 轮" % r, " → ".join(names + ["AddRoundKey"]), round=r, **states,
+                     round_key=bytes(self.rk[r]), state=bytes(s))
         return bytes(s)
 
-    def decrypt_block(self, block):
+    def decrypt_block(self, block, *, step=None):
         if len(block) != self.block_size:
             raise ValueError("AES 数据块必须是 16 字节")
         s = [a ^ b for a, b in zip(block, self.rk[self.nr])]
+        if step:
+            step("AES 解密初始轮密钥加", "state = block ⊕ round_key[Nr]", block=block,
+                 round_key=bytes(self.rk[self.nr]), state=bytes(s))
         for r in range(self.nr - 1, -1, -1):
-            s = [INV_SBOX[b] for b in _shift_rows(s, inv=True)]
-            s = [a ^ b for a, b in zip(s, self.rk[r])]
-            if r:
-                s = _mix_columns(s, inv=True)
+            shifted = _shift_rows(s, inv=True)
+            substituted = [INV_SBOX[b] for b in shifted]
+            added = [a ^ b for a, b in zip(substituted, self.rk[r])]
+            s = _mix_columns(added, inv=True) if r else added
+            if step:
+                algorithm = "InvShiftRows → InvSubBytes → AddRoundKey"
+                if r:
+                    algorithm += " → InvMixColumns"
+                step("AES 解密第 %d 轮" % (self.nr - r), algorithm, key_index=r, inv_shift_rows=bytes(shifted),
+                     inv_sub_bytes=bytes(substituted), round_key=bytes(self.rk[r]), added=bytes(added), state=bytes(s))
         return bytes(s)
 
 
@@ -298,7 +319,14 @@ def _check_iv(mode, iv, bs):
         raise ValueError("%s 模式的 IV / 计数器初值必须是 %d 字节，当前为 %d 字节" % (mode, bs, len(iv)))
 
 
-def mode_encrypt(cipher, mode, data, iv=b""):
+def _crypt_block(cipher, block, offset, step, *, decrypt=False):
+    crypt = cipher.decrypt_block if decrypt else cipher.encrypt_block
+    if step and offset == 0 and isinstance(cipher, AES):
+        return crypt(block, step=step)
+    return crypt(block)
+
+
+def mode_encrypt(cipher, mode, data, iv=b"", *, step=None):
     bs = cipher.block_size
     _check_iv(mode, iv, bs)
     out = bytearray()
@@ -306,38 +334,65 @@ def mode_encrypt(cipher, mode, data, iv=b""):
         if len(data) % bs:
             raise ValueError("ECB 模式的数据长度必须是 %d 的倍数，请选择填充方式" % bs)
         for i in range(0, len(data), bs):
-            out += cipher.encrypt_block(data[i:i + bs])
+            plain = data[i:i + bs]
+            ct = _crypt_block(cipher, plain, i, step)
+            out += ct
+            if step and i < 3 * bs:
+                step("ECB 第 %d 块" % (i // bs + 1), "C = E_K(P)", P=plain, C=ct)
     elif mode == "CBC":
         if len(data) % bs:
             raise ValueError("CBC 模式的数据长度必须是 %d 的倍数，请选择填充方式" % bs)
         prev = iv
         for i in range(0, len(data), bs):
-            prev = cipher.encrypt_block(xor_bytes(data[i:i + bs], prev))
-            out += prev
+            plain = data[i:i + bs]
+            mixed = xor_bytes(plain, prev)
+            if step and i < 3 * bs:
+                step("CBC 第 %d 块异或" % (i // bs + 1), "X = P ⊕ prev", P=plain, prev=prev, X=mixed)
+            ct = _crypt_block(cipher, mixed, i, step)
+            if step and i < 3 * bs:
+                step("CBC 第 %d 块密文" % (i // bs + 1), "C = E_K(X)，下一块以前一块的 C 作 prev", X=mixed, C=ct)
+            out += ct
+            prev = ct
     elif mode == "CFB":
         prev = iv
         for i in range(0, len(data), bs):
-            ct = xor_bytes(data[i:i + bs], cipher.encrypt_block(prev))
+            plain = data[i:i + bs]
+            stream = _crypt_block(cipher, prev, i, step)
+            ct = xor_bytes(plain, stream)
             out += ct
+            if step and i < 3 * bs:
+                step("CFB 第 %d 块" % (i // bs + 1), "stream = E_K(prev)，C = P ⊕ stream", prev=prev, stream=stream, P=plain, C=ct)
             prev = ct if len(ct) == bs else prev
     elif mode == "OFB":
         s = iv
         for i in range(0, len(data), bs):
-            s = cipher.encrypt_block(s)
-            out += xor_bytes(data[i:i + bs], s)
+            previous = s
+            s = _crypt_block(cipher, previous, i, step)
+            block = data[i:i + bs]
+            mixed = xor_bytes(block, s)
+            out += mixed
+            if step and i < 3 * bs:
+                step("OFB 第 %d 块" % (i // bs + 1), "stream = E_K(prev)，result = block ⊕ stream", prev=previous, stream=s, block=block, result=mixed)
     elif mode == "CTR":
         ctr = iv
         for i in range(0, len(data), bs):
-            out += xor_bytes(data[i:i + bs], cipher.encrypt_block(ctr))
-            ctr = _ctr_inc(ctr)
+            stream = _crypt_block(cipher, ctr, i, step)
+            block = data[i:i + bs]
+            mixed = xor_bytes(block, stream)
+            out += mixed
+            next_ctr = _ctr_inc(ctr)
+            if step and i < 3 * bs:
+                step("CTR 第 %d 块" % (i // bs + 1), "stream = E_K(ctr)，result = block ⊕ stream，计数器递增",
+                     ctr=ctr, stream=stream, block=block, result=mixed, next_ctr=next_ctr)
+            ctr = next_ctr
     else:
         raise ValueError("未知模式 %s" % mode)
     return bytes(out)
 
 
-def mode_decrypt(cipher, mode, data, iv=b""):
+def mode_decrypt(cipher, mode, data, iv=b"", *, step=None):
     if mode in ("OFB", "CTR"):                                # 加解密相同
-        return mode_encrypt(cipher, mode, data, iv)
+        return mode_encrypt(cipher, mode, data, iv, step=step)
     bs = cipher.block_size
     _check_iv(mode, iv, bs)
     out = bytearray()
@@ -345,18 +400,30 @@ def mode_decrypt(cipher, mode, data, iv=b""):
         raise ValueError("%s 模式的密文长度必须是 %d 的倍数，当前为 %d 字节：检查输入格式（十六进制 / Base64）是否选对" % (mode, bs, len(data)))
     if mode == "ECB":
         for i in range(0, len(data), bs):
-            out += cipher.decrypt_block(data[i:i + bs])
+            ct = data[i:i + bs]
+            plain = _crypt_block(cipher, ct, i, step, decrypt=True)
+            out += plain
+            if step and i < 3 * bs:
+                step("ECB 第 %d 块" % (i // bs + 1), "P = D_K(C)", C=ct, P=plain)
     elif mode == "CBC":
         prev = iv
         for i in range(0, len(data), bs):
             blk = data[i:i + bs]
-            out += xor_bytes(cipher.decrypt_block(blk), prev)
+            mixed = _crypt_block(cipher, blk, i, step, decrypt=True)
+            plain = xor_bytes(mixed, prev)
+            out += plain
+            if step and i < 3 * bs:
+                step("CBC 第 %d 块明文" % (i // bs + 1), "X = D_K(C)，P = X ⊕ prev", C=blk, X=mixed, prev=prev, P=plain)
             prev = blk
     elif mode == "CFB":
         prev = iv
         for i in range(0, len(data), bs):
             blk = data[i:i + bs]
-            out += xor_bytes(blk, cipher.encrypt_block(prev))
+            stream = _crypt_block(cipher, prev, i, step)
+            plain = xor_bytes(blk, stream)
+            out += plain
+            if step and i < 3 * bs:
+                step("CFB 第 %d 块" % (i // bs + 1), "stream = E_K(prev)，P = C ⊕ stream", prev=prev, stream=stream, C=blk, P=plain)
             prev = blk if len(blk) == bs else prev
     else:
         raise ValueError("未知模式 %s" % mode)
@@ -365,12 +432,14 @@ def mode_decrypt(cipher, mode, data, iv=b""):
 
 # ================================================================ RC4
 
-def rc4(key, data, drop=0):
+def rc4(key, data, drop=0, *, step=None):
     s = list(range(256))
     j = 0
     for i in range(256):                                      # KSA：用密钥打乱 S 盒
         j = (j + s[i] + key[i % len(key)]) % 256
         s[i], s[j] = s[j], s[i]
+    if step:
+        step("初始化 S 盒", "KSA 按密钥重排 0～255，PRGA 从 i = j = 0 开始", S=bytes(s), key=key, drop=drop)
     i = j = 0
     out = bytearray()
     for n in range(drop + len(data)):                         # PRGA：生成密钥流并与数据异或
@@ -380,4 +449,7 @@ def rc4(key, data, drop=0):
         k = s[(s[i] + s[j]) % 256]
         if n >= drop:
             out.append(data[n - drop] ^ k)
+            if step and n - drop < TRACE_ITEMS:
+                step("处理字节 %d" % (n - drop + 1), "PRGA 更新 i、j 和 S，result = byte ⊕ S[(S[i] + S[j]) mod 256]",
+                     i=i, j=j, stream_byte=k, byte=data[n - drop], result=out[-1])
     return bytes(out)

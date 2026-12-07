@@ -84,6 +84,8 @@ def main(argv=None):
             extra = ("，可选：" + " / ".join(map(str, f["choices"]))) if "choices" in f else ""
             print("  %-12s %s（默认：%s）%s" % (f["id"], f["label"], f.get("default", ""), extra))
         print("\n原理：\n" + t["principle"])
+        if t["flowchart"]:
+            print("\n流程图\n" + "\n  ↓\n".join(t["flowchart"]))
         if args.source:
             print("\n源代码：\n" + source(args.id))
         return 0

@@ -200,9 +200,14 @@ def _egcd(a, b):
 @tool(
     "modern.rsa", "RSA 解密与常见攻击", "modern", "3.3",
     summary="粘贴题目给出的 n、e、c 等参数，自动尝试 10 种常见攻击",
+    flowchart=["输入已知的 n、d 和密文 c", "用私钥指数计算模幂", "把明文整数转换为大端字节", "按明文的编码读取字节"],
     principle="""
     RSA 的计算过程：选两个质数 p、q，`n = p·q`，`φ(n) = (p−1)(q−1)`，`d = e⁻¹ mod φ(n)`；
-    加密 `c = mᵉ mod n`，解密 `m = cᵈ mod n`。CTF 中的 RSA 题几乎都是让某一步出现弱点：
+    加密 `c = mᵉ mod n`，解密 `m = cᵈ mod n`。
+
+    用已有私钥解密时，分三行输入 `n = 3233`、`d = 2753`、`c = 2790` 便可复算。模幂结果是整数 65，写成大端字节为 `41`，按 ASCII 解释就是 `A`。
+
+    CTF 中的 RSA 题几乎都是让某一步出现弱点：
 
     | 弱点 | 条件 | 方法 |
     |---|---|---|
@@ -311,6 +316,7 @@ def parse_key(text):
 @tool(
     "modern.rsa_key", "RSA 密钥解析", "modern", "3.3.0",
     summary="读出 PEM / OpenSSH 公钥与私钥中的 n、e、d、p、q",
+    flowchart=["根据开头识别密钥容器", "解码 Base64 获得二进制结构", "按对应格式读取字段", "显示参数及模数位数"],
     principle="""
     题目常以文件形式给出公钥（`pubkey.pem`），里面的 n、e 用 ASN.1 DER 编码后再 Base64：
 
@@ -318,6 +324,8 @@ def parse_key(text):
     - `-----BEGIN RSA PUBLIC KEY-----`：PKCS#1 格式；
     - `-----BEGIN RSA PRIVATE KEY-----` / `-----BEGIN PRIVATE KEY-----`：私钥，包含 n、e、d、p、q 等全部参数；
     - `ssh-rsa AAAA…`：OpenSSH 公钥。
+
+    示例中的 PKCS#1 公钥给出 `n = 3586733781` 和 `e = 65537`。`n` 的位数取自这个整数的二进制长度，为 32 位。
 
     读出 n、e 后，可以把结果复制到“RSA 解密与常见攻击”中继续处理。
     同样的事情可以用命令 `openssl rsa -pubin -in pubkey.pem -text -noout` 完成。

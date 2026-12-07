@@ -24,6 +24,7 @@ self.onmessage = async (e) => {
     const version = await ready;
     if (type === 'ping') return self.postMessage({ id, ok: true, version });
     if (type === 'run') return self.postMessage({ id, ...JSON.parse(registry.run_json(tool, JSON.stringify(params))) });
+    if (type === 'trace') return self.postMessage({ id, ...JSON.parse(registry.trace_json(tool, JSON.stringify(params))) });
     if (type === 'source') return self.postMessage({ id, ok: true, source: registry.source(tool) });
     self.postMessage({ id, ok: false, error: '未知请求：' + type });
   } catch (err) {

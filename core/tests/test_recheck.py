@@ -119,7 +119,12 @@ class TestCalculationVectors(unittest.TestCase):
             fields = {field["id"]: field for field in tool["inputs"] + tool["options"]}
             with self.subTest(tool=tool["id"]):
                 self.assertEqual(len(fields), len(tool["inputs"]) + len(tool["options"]))
-                self.assertEqual(set(fields), set(inspect.signature(tool["fn"]).parameters))
+                parameters = set(fields)
+                if tool["traceWhen"] is not None:
+                    parameters.add("_step")
+                    for key, choices in tool["traceWhen"].items():
+                        self.assertLessEqual(set(choices), set(fields[key]["choices"]))
+                self.assertEqual(parameters, set(inspect.signature(tool["fn"]).parameters))
                 for field in fields.values():
                     if "default" in field and "choices" in field:
                         self.assertIn(field["default"], field["choices"])

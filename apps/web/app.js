@@ -2,6 +2,7 @@
 // 计算交给 worker.js 中的 Python（Pyodide）完成。
 import Tessera from './tessera/tessera.js';
 import { renderMarkdown, esc } from './md.js';
+import { mountTrace } from './trace.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $('#view');
@@ -311,6 +312,14 @@ function outputText(o) {
   return '';
 }
 
+function flowchartHtml(steps) {
+  if (!steps?.length) return '';
+  return `<section class="flowchart-section" aria-labelledby="flowchart-title">
+    <h2 class="ts-title-3" id="flowchart-title">流程图</h2>
+    <ol class="flowchart" role="list">${steps.map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
+  </section>`;
+}
+
 function renderTool(id) {
   const t = toolsById.get(id);
   if (!t) { view.innerHTML = `<div class="ts-empty"><h4 class="ts-empty-title">没有这个工具</h4><p class="ts-empty-text">${esc(id)}</p><a class="ts-button ts-pressable ts-state" href="#/">返回首页</a></div>`; Tessera.init(view); return; }
@@ -347,10 +356,15 @@ function renderTool(id) {
     </div>
     <section class="ts-card explain">
       <div class="ts-tabs" role="tablist" aria-label="讲解" id="explain-tabs">
-        <button class="ts-tab" role="tab" aria-selected="true" data-panel="p-principle">原理</button>
-        <button class="ts-tab" role="tab" data-panel="p-source">Python 代码</button>
+        <button class="ts-tab" role="tab" aria-selected="true" aria-controls="p-principle" data-panel="p-principle">原理</button>
+        ${t.traceWhen != null ? '<button class="ts-tab" role="tab" aria-controls="p-trace" data-panel="p-trace">逐步运行</button>' : ''}
+        <button class="ts-tab" role="tab" aria-controls="p-source" data-panel="p-source">Python 代码</button>
       </div>
-      <div class="panel md" id="p-principle">${renderMarkdown(t.principle)}</div>
+      <div class="panel" id="p-principle">
+        ${flowchartHtml(t.flowchart)}
+        <div class="md">${renderMarkdown(t.principle)}</div>
+      </div>
+      ${t.traceWhen != null ? '<div class="panel trace-panel" id="p-trace" hidden></div>' : ''}
       <div class="panel" id="p-source" hidden>
         <p class="ts-body-sm ts-secondary">这是工具实际运行的代码（模块 <code>${esc(t.module)}</code>）。可以复制到自己电脑上用 Python 3 运行，也可以在 Docker 环境中用 <code>ctfkit info ${esc(t.id)} --source</code> 查看。</p>
         <div id="source-box"><div class="ts-skeleton" style="height:240px"></div></div>
@@ -359,6 +373,14 @@ function renderTool(id) {
   Tessera.init(view);
 
   const form = $('#tool-form');
+  const tracePanel = $('#p-trace');
+  if (tracePanel) {
+    mountTrace(tracePanel, t, () => readParams(form, true), async (params) => {
+      const ready = await python.ready;
+      return ready.ok ? python.call({ type: 'trace', tool: t.id, params }) : ready;
+    }, outputHtml);
+    Tessera.init(tracePanel);
+  }
   const out = $('#output');
   const copyBtn = $('#copy-out');
   let lastOutput = null;
@@ -474,8 +496,9 @@ function renderTool(id) {
     view.querySelectorAll('.explain .panel').forEach((p) => { p.hidden = p.id !== tab.dataset.panel; });
     if (tab.dataset.panel === 'p-source' && !sourceLoaded) {
       sourceLoaded = true;
-      const r = await python.call({ type: 'source', tool: t.id });
       const box = $('#source-box');
+      const r = await python.call({ type: 'source', tool: t.id });
+      if (!box.isConnected) return;
       box.innerHTML = r.ok ? `<div class="ts-code" data-lang="Python" data-lines><pre><code>${esc(r.source)}</code></pre></div>`
         : `<div class="ts-banner" data-tone="danger"><i data-icon="error"></i><div class="ts-banner-body">${esc(r.error)}</div></div>`;
       Tessera.init(box);

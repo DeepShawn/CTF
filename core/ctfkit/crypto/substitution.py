@@ -25,12 +25,15 @@ def _key_alphabet(key):
 @tool(
     "classical.substitution", "简单替换密码", "classical", "3.1.6",
     summary="按 26 个字母的替换表（或关键词）加密 / 解密",
+    flowchart=["准备字母替换表", "选择加密或解密", "按对应方向查表", "输出替换后的文本"],
     principle="""
     简单替换密码把每个字母换成替换表中对应位置的字母：替换表 `qwertyuiop…` 表示 `a → q`、`b → w`……
     密钥空间有 26! ≈ 4 × 10²⁶ 种，无法枚举，但可以用**词频分析**破解（见“词频分析”工具）。
 
     **关键词形式**：只给一个单词如 `KEYWORD`，替换表是 `keyword` 去重后接上其余字母：
     `keywordabcfghijlmnpqstuvxz`。
+
+    用 `qwertyuiopasdfghjklzxcvbnm` 加密 `ab` 得到 `qw`。解密用同一张表，取 `q`、`w` 在表中的位置，再映射回 `a`、`b`。
     """,
     inputs=[text_input(placeholder="ysqu{lxwlzozxzogf}")],
     options=[mode(("加密", "解密"), default="解密"),
@@ -53,6 +56,7 @@ ENGLISH_ORDER = "".join(sorted(ENGLISH_FREQ, key=lambda c: -ENGLISH_FREQ[c]))
 @tool(
     "classical.frequency", "词频分析", "classical", "3.1.6",
     summary="统计字母频率，与英文频率对照，给出初步替换猜测",
+    flowchart=["统计英文字母次数", "按频率排序", "对照英文参考频率", "查看候选映射"],
     principle="""
     英文中各字母出现的频率相对固定：`e` 最多（约 12.7%），其次是 `t a o i n s h r`。
     单表代换（凯撒、替换、仿射……）只改变字母的样子，不改变出现次数，
@@ -65,6 +69,8 @@ ENGLISH_ORDER = "".join(sorted(ENGLISH_FREQ, key=lambda c: -ENGLISH_FREQ[c]))
 
     密文太短（少于 100 个字母）时频率不准，要更多依靠单词形状猜测。
     “初步猜测”只是把频率顺序直接对应过去，通常只有几个字母是对的，需要手动调整。
+
+    输入 `ABBA!` 时，`A`、`B` 的频率各为 50%。这组频率对两种映射的支持相同。
     """,
     inputs=[text_input(placeholder="粘贴较长的密文")],
     examples=[{"text": "Oz vql zit wtlz gy zodtl, oz vql zit vgklz gy zodtl, oz vql zit qut gy volrgd, oz vql zit qut gy yggsoliftll, oz vql zit thgei gy wtsoty, oz vql zit thgei gy ofektrxsozn, oz vql zit ltqlgf gy souiz, oz vql zit ltqlgf gy rqkaftll. Zit ysqu ol yktjxtfen qfqsnlol vgkal."}],
@@ -114,6 +120,7 @@ for _c in LOWER:
 @tool(
     "classical.bacon", "培根密码", "classical", "3.1.5",
     summary="每个字母写成 5 位 A/B；也可藏在大小写或两种字体里",
+    flowchart=["选择 24 或 26 字母版", "统一符号为 A/B", "每五个符号分成一组", "查表还原字母"],
     principle="""
     培根密码把每个字母写成 5 位的 A、B 组合（本质是 5 位二进制）：`a = AAAAA`、`b = AAAAB`……
 
@@ -123,6 +130,8 @@ for _c in LOWER:
 
     **藏法**：A/B 不一定直接写出来，可能是大小写（小写 = A，大写 = B）、两种字体、
     两种符号（如 `.` 和 `-`）。只要内容只有两种“状态”、且总数是 5 的倍数，就可以试培根密码。
+
+    在 26 字母版中，`AABAB` 对应二进制 `00101`，值为 5，所以得到从 `a` 起第 5 个位置上的 `f`（从 0 数起）。
     """,
     inputs=[text_input(placeholder="AABAB ABABB AAAAA AABBA")],
     options=[mode(default="解码"),
@@ -163,12 +172,15 @@ def _square(key, size=5):
 @tool(
     "classical.polybius", "波利比奥斯方阵", "classical", "3.1.8",
     summary="字母写成方阵中的“行列”两位数字，如 a = 11",
+    flowchart=["构造 5 × 5 方阵", "每两位数字组成一个坐标", "按行号和列号查表", "依次输出字母"],
     principle="""
     把 25 个字母（i 与 j 合并）排成 5 × 5 的方阵，每个字母用它所在的**行号和列号**表示：
     `a = 11`、`b = 12`、`f = 21`……密文是一串由 1～5 组成的两位数。
     给出关键词时，方阵先填关键词（去重），再按顺序填剩下的字母。
 
     ADFGX 密码、敲击码（Tap Code）都是在这个方阵的基础上变形的。
+
+    使用默认方阵时，按“行在前、列在后”读取 `21 11`。第 2 行第 1 列是 `f`，第 1 行第 1 列是 `a`，得到 `fa`。
     """,
     inputs=[text_input(placeholder="21 31 11 22")],
     options=[mode(default="解码"),
@@ -201,6 +213,7 @@ QWERTY = "qwertyuiopasdfghjklzxcvbnm"
 @tool(
     "classical.keyboard", "键盘密码", "classical", "3.1.8",
     summary="QWERTY 键盘顺序与字母表互转；手机九宫格；当铺密码",
+    flowchart=["选择键盘规则", "按规则拆分输入", "查找每组对应字符", "按原顺序拼接"],
     principle="""
     CTF 中常见的几种“键盘”类密码：
 
@@ -209,6 +222,8 @@ QWERTY = "qwertyuiopasdfghjklzxcvbnm"
     - **手机九宫格**：数字表示按键，重复次数表示第几个字母，如 `2` = a、`22` = b、`222` = c、`7777` = s；
       也有写成“按键 + 次数”的两位数形式，如 `21` = a、`74` = s；
     - **当铺密码**：一个汉字代表它出头的笔画数：田 0、由 1、中 2、人 3、工 4、大 5、王 6、夫 7、井 8、羊 9。
+
+    在“九宫格（重复次数）”下输入 `333 555 2 4`，每段空格分隔的按键得到一个字母，结果是 `flag`。
     """,
     inputs=[text_input(placeholder="ysqu")],
     options=[field("variant", "select", "类型", default="QWERTY → 字母表",

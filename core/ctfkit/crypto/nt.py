@@ -7,27 +7,51 @@ RSA 类题目几乎都由这几个函数组合而成。
 import math
 import random
 
-from ..registry import ToolError, field, text_input, tool
+from ..registry import TRACE_ITEMS, ToolError, field, text_input, tool
 from ..util import fields, i2b, parse_int, show
 
 
-def egcd(a, b):
+def egcd(a, b, *, step=None):
     """扩展欧几里得：返回 (g, x, y)，满足 a*x + b*y = g = gcd(a, b)。用循环实现，大数也不会递归过深。"""
     x0, y0, x1, y1 = 1, 0, 0, 1
+    turn = 0
     while b:
         q, a, b = a // b, b, a % b
         x0, x1 = x1, x0 - q * x1
         y0, y1 = y1, y0 - q * y1
+        if step and turn < TRACE_ITEMS:
+            turn += 1
+            step("带余除法 %d" % turn, "q = a // b，(a, b) ← (b, a mod b)，同步更新 Bézout 系数",
+                 q=q, a=a, b=b, x=x0, y=y0)
     return (-a, -x0, -y0) if a < 0 else (a, x0, y0)
 
 
-def invert(a, m):
+def invert(a, m, *, step=None):
     if m < 1:
         raise ToolError("模数必须为正整数")
-    g, x, _ = egcd(a % m, m)
+    g, x, _ = egcd(a % m, m, step=step)
     if g != 1:
         raise ToolError("%s 与 %s 不互素（最大公因数为 %s），没有模逆" % (short(a), short(m), short(g)))
     return x % m
+
+
+def _power_steps(base, exp, modulus, step):
+    base, acc = base % modulus, 1 % modulus
+    for index in range(TRACE_ITEMS):
+        if exp == 0:
+            break
+        bit = exp & 1
+        if bit:
+            acc = acc * base % modulus
+        next_base = base * base % modulus
+        step("处理指数位 %d" % index, "低位为 1 时累乘，随后平方并右移指数",
+             exp=exp, bit=bit, base=base, acc=acc, next_base=next_base)
+        base, exp = next_base, exp >> 1
+    if exp:
+        remainder = pow(base, exp, modulus)
+        acc = acc * remainder % modulus
+        step("合并其余指数位", "acc = acc × pow(base, exp, modulus) mod modulus", base=base, exp=exp, remainder=remainder, acc=acc)
+    return acc
 
 
 def crt(remainders, moduli):
@@ -232,7 +256,9 @@ OPS = ["最大公因数 / 扩展欧几里得", "模逆", "模幂", "中国剩余
 
 @tool(
     "modern.numtheory", "数论工具箱", "modern", "3.3",
+    trace_when={"op": OPS[:3]},
     summary="gcd、模逆、模幂、中国剩余定理、开方、素性检测、分解、连分数、整数与字节互转",
+    flowchart=["选择所需数论运算", "每行填写一个参数", "用整数执行运算", "按公式检验输出"],
     principle="""
     RSA 等公钥密码题目几乎都由几个数论运算组合而成：
 
@@ -251,16 +277,20 @@ OPS = ["最大公因数 / 扩展欧几里得", "模逆", "模幂", "中国剩余
     相当于 pycryptodome 中的 `long_to_bytes(m)`。
 
     输入方式：每行一个数，支持十进制与 `0x` 开头的十六进制。
+
+    选“模逆”并分别输入 `17` 和 `3120`，会得到 2753。可以验算 `17 × 2753 mod 3120 = 1`。
+    当被求逆的数与模数互素时，逆元才存在。
     """,
     inputs=[text_input("数（每行一个）", placeholder="a\nb")],
     options=[field("op", "select", "运算", default=OPS[0], choices=OPS),
              field("k", "number", "k（开方次数）", default=2, min=2, max=1000, visible_when={"op": "整数开 k 次方"})],
     examples=[{"text": "240\n46", "op": OPS[0]}, {"text": "17\n3120", "op": "模逆"},
+              {"text": "65\n17\n3233", "op": "模幂"},
               {"text": "2\n3\n3\n5\n2\n7", "op": "中国剩余定理"},
               {"text": "8051", "op": "分解质因数"}, {"text": "0x666c61677b6e747d", "op": "整数 ↔ 字节"}],
     keywords=["gcd", "模逆", "crt", "中国剩余定理", "开方", "分解", "factor", "long_to_bytes", "bytes_to_long"],
 )
-def numtheory_tool(text, op=OPS[0], k=2):
+def numtheory_tool(text, op=OPS[0], k=2, *, _step=None):
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     if op == "整数 ↔ 字节":
         if not lines:
@@ -279,17 +309,33 @@ def numtheory_tool(text, op=OPS[0], k=2):
         raise ToolError("“%s”需要 %d 个数，每行一个" % (op, need[op]))
     if op == "最大公因数 / 扩展欧几里得":
         a, b = nums[:2]
-        g, x, y = egcd(a, b)
+        if _step:
+            _step("读取两个整数", "初始化 x₀ = 1，y₀ = 0，x₁ = 0，y₁ = 1", a=a, b=b)
+        g, x, y = egcd(a, b, step=_step)
+        if _step:
+            _step("验证最大公因数", "a·x + b·y = gcd(a, b)", a=a, b=b, x=x, y=y, gcd=g)
         return fields([["gcd(a, b)", g], ["x", x], ["y", y], ["验证", "a·x + b·y = %s" % short(a * x + b * y)],
                        ["lcm(a, b)", abs(a // g * b) if g else 0]])
     if op == "模逆":
         a, m = nums[:2]
-        return fields([["a⁻¹ mod m", invert(a, m)]])
+        if _step:
+            _step("读取模逆参数", "用扩展欧几里得求 (a mod m)·x + m·y = 1", a=a, m=m)
+        inverse = invert(a, m, step=_step)
+        if _step:
+            _step("验证模逆", "a × inverse mod m = 1（在模 m 意义下）", a=a, inverse=inverse, remainder=a * inverse % m)
+        return fields([["a⁻¹ mod m", inverse]])
     if op == "模幂":
         a, b, m = nums[:3]
         if m < 1:
             raise ToolError("模数必须为正整数")
-        result = pow(a, b, m) if b >= 0 else pow(invert(a, m), -b, m)
+        if _step:
+            _step("读取模幂参数", "按底数、指数、模数读取三个整数", base=a, exp=b, modulus=m)
+        base = a if b >= 0 else invert(a, m, step=_step)
+        if _step:
+            result = _power_steps(base, abs(b), m, _step)
+            _step("输出模幂结果", "读取平方乘的累积余数", result=result, modulus=m)
+        else:
+            result = pow(base, abs(b), m)
         return fields([["aᵇ mod m", result]] + int_info(result)[1:])
     if op == "中国剩余定理":
         if len(nums) % 2 or not nums:

@@ -3,20 +3,24 @@
 import string
 from collections import Counter
 
-from ..registry import ToolError, field, text_input, tool
+from ..registry import TRACE_ITEMS, ToolError, field, text_input, tool
 from ..util import ENGLISH_FREQ, english_score, table
 
 LOWER = string.ascii_lowercase
 
 
-def vigenere(text, key, decrypt=False, variant="维吉尼亚"):
+def vigenere(text, key, decrypt=False, variant="维吉尼亚", *, step=None):
     ks = [LOWER.index(c.lower()) for c in key if c in string.ascii_letters]
     if not ks:
         raise ToolError("密钥中至少要有一个英文字母")
+    if step:
+        step("展开密钥", "把密钥中的英文字母转换为 0～25 的位移", key=key, shifts=ks[:TRACE_ITEMS], length=len(ks))
     out, j = [], 0
-    for c in text:
+    for i, c in enumerate(text):
         if c not in string.ascii_letters:
             out.append(c)                           # 非字母原样保留，且不消耗密钥
+            if step and i < TRACE_ITEMS:
+                step("保留字符 %d" % (i + 1), "保留非英文字母，密钥下标 j 保持原值", char=c, j=j, output="".join(out))
             continue
         x, k = LOWER.index(c.lower()), ks[j % len(ks)]
         j += 1
@@ -25,7 +29,13 @@ def vigenere(text, key, decrypt=False, variant="维吉尼亚"):
         else:
             y = (x - k) % 26 if decrypt else (x + k) % 26
         out.append(LOWER[y].upper() if c.isupper() else LOWER[y])
-    return "".join(out)
+        if step and i < TRACE_ITEMS:
+            formula = "y = (k − x) mod 26" if variant == "博福特" else ("y = (x − k) mod 26" if decrypt else "y = (x + k) mod 26")
+            step("处理字符 %d" % (i + 1), formula, char=c, key_index=(j - 1) % len(ks), x=x, k=k, y=y, output="".join(out))
+    result = "".join(out)
+    if step:
+        step("输出结果", "拼接变换后的字符", result=result)
+    return result
 
 
 def index_of_coincidence(s):
@@ -83,11 +93,15 @@ def crack(text, max_len=20):
 
 @tool(
     "classical.vigenere", "维吉尼亚密码", "classical", "3.1.10",
+    trace_when={"mode": ["加密", "解密"]},
     summary="多表代换；支持无密钥破解（重合指数 + 频率分析）",
+    flowchart=["输入已知密钥", "循环对齐密钥与英文字母", "逐字母做模 26 加减", "恢复原有大小写与标点"],
     principle="""
     维吉尼亚密码用一个单词作密钥，密钥的每个字母表示一个凯撒位移（`a = 0`、`b = 1`……），
     明文的第 i 个字母用密钥的第 i 个字母加密，密钥用完了就从头循环。
     例如密钥 `key`：明文第 1、4、7……个字母右移 10（k），第 2、5、8……个右移 4（e）。
+
+    用 `key` 加密 `ab-c` 得到 `kf-a`。连字符原样保留，`c` 仍对应第三个密钥字母 `y`。
 
     **无密钥破解**分两步：
 
@@ -109,10 +123,10 @@ def crack(text, max_len=20):
     keywords=["vigenere", "维吉尼亚", "多表", "beaufort", "博福特"],
     live=True,
 )
-def vigenere_tool(text, mode="解密", key="key", variant="维吉尼亚"):
+def vigenere_tool(text, mode="解密", key="key", variant="维吉尼亚", *, _step=None):
     if mode == "加密":
-        return vigenere(text, key, False, variant)
+        return vigenere(text, key, False, variant, step=_step)
     if mode == "解密":
-        return vigenere(text, key, True, variant)
+        return vigenere(text, key, True, variant, step=_step)
     rows = crack(text)
     return table(["密钥长度", "重合指数", "Kasiski 计数", "推测密钥", "得分", "解密结果（前 200 字）"], rows[:10])

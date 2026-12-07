@@ -86,6 +86,7 @@ def hill(text, key, decrypt=False, pad="x"):
 @tool(
     "classical.hill", "希尔密码", "classical", "3.1.11",
     summary="用 n × n 矩阵乘法加密每 n 个字母",
+    flowchart=["输入可逆的密钥矩阵", "每 n 个字母组成向量", "乘以密钥矩阵或逆矩阵", "模 26 后转回字母"],
     principle="""
     希尔密码把明文每 n 个字母看成一个向量（`a = 0`……`z = 25`），乘以 n × n 的密钥矩阵 K，再模 26：
     `C = K · P mod 26`。解密时乘以 K 的**模 26 逆矩阵**：`P = K⁻¹ · C mod 26`。
@@ -95,6 +96,8 @@ def hill(text, key, decrypt=False, pad="x"):
     **已知明文攻击**：如果知道 n 组明文和对应的密文（如 flag 开头的 `flag`），
     可以列方程 `C = K · P` 直接解出 K——这是希尔密码的主要弱点。
     密钥可以写成数字（`3 3 2 5`，按行排列），也可以写成字母（`hill` 表示 7 8 11 11）。
+
+    `he` 对应列向量 `(7, 4)`。用密钥 `3 3 2 5` 左乘得到 `(33, 34)`，模 26 后是 `(7, 8)`，即 `hi`。
     """,
     inputs=[text_input(placeholder="密文")],
     options=[mode(("加密", "解密"), default="解密"),
@@ -154,6 +157,7 @@ def playfair(text, key, decrypt=False):
 @tool(
     "classical.playfair", "Playfair 密码", "classical", "3.1",
     summary="5 × 5 方阵，每两个字母一组加密",
+    flowchart=["用关键词构造方阵", "把字母分成两字母一组", "按位置关系替换每组字母", "拼接替换后的字母对"],
     principle="""
     Playfair 用关键词生成 5 × 5 的字母方阵（i 与 j 合并），明文两个字母一组，按位置关系替换：
 
@@ -163,6 +167,8 @@ def playfair(text, key, decrypt=False):
 
     分组时如果两个字母相同，在中间插入 `x`；字母数为奇数时末尾补 `x`。如果这会产生 `xx`，则改用 `q`。
     所以解密结果中多余的 `x` 需要自己去掉。
+
+    填入示例解密后会出现 `trexes`。其中 `x` 是分开两个 `e` 的填充，结合上下文可读作 `trees`。
     """,
     inputs=[text_input(placeholder="密文")],
     options=[mode(("加密", "解密"), default="解密"),

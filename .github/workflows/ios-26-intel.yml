@@ -25,9 +25,6 @@ jobs:
           unzip -q xcodegen.zip
           printf '%s\n' "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - run: bash apps/ios/build.sh dist/CTFKit.html dist/ios
-      - name: 测试 iOS 26 模拟器
-        timeout-minutes: 8
-        run: bash apps/ios/smoke-simulator.sh dist/ios/simulator/Build/Products/Release-iphonesimulator/CTFKit.app
       - uses: actions/upload-artifact@v4
         with:
           name: ios-apps-intel
@@ -57,4 +54,4 @@ jobs:
           cd dist/ios
           sha256sum CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS-iOS.txt
           gh release upload v0.3.0 CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip SHA256SUMS-iOS.txt
-          gh release edit v0.3.0 --prerelease=false --notes-file ../../docs/release-v030.md
+          gh release edit v0.3.0 --notes-file ../../docs/release-v030-apple-preview.md

@@ -66,7 +66,10 @@ jobs:
       - name: Linux 启动验证与归档
         if: matrix.platform == 'linux'
         run: |
-          xvfb-run -a dist/desktop/CTFKit-linux-x64/CTFKit --ctfkit-smoke-test
+          bash apps/desktop/package-linux-deb.sh dist/desktop/CTFKit-linux-x64 dist/CTFKit-Linux-amd64.deb 0.3.0
+          sudo apt-get install -y ./dist/CTFKit-Linux-amd64.deb
+          xvfb-run -a ctfkit-desktop --ctfkit-smoke-test
+          install -m 755 apps/desktop/launch-linux.sh dist/desktop/CTFKit-linux-x64/launch-ctfkit.sh
           tar -C dist/desktop -czf dist/CTFKit-Linux-x64.tar.gz CTFKit-linux-x64
       - uses: actions/upload-artifact@v4
         with:
@@ -74,6 +77,7 @@ jobs:
           path: |
             dist/CTFKit-Windows-x64.zip
             dist/CTFKit-Linux-x64.tar.gz
+            dist/CTFKit-Linux-amd64.deb
           if-no-files-found: error
 
   android:
@@ -149,7 +153,7 @@ jobs:
           merge-multiple: true
       - name: 生成 SHA-256 校验清单
         working-directory: dist/release
-        run: sha256sum CTFKit.html CTFKit-Windows-x64.zip CTFKit-Linux-x64.tar.gz CTFKit-Android-debug.apk CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS.txt
+        run: sha256sum CTFKit.html CTFKit-Windows-x64.zip CTFKit-Linux-x64.tar.gz CTFKit-Linux-amd64.deb CTFKit-Android-debug.apk CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS.txt
       - name: 发布下载包
         env:
           GH_TOKEN: ${{ github.token }}

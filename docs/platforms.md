@@ -5,7 +5,7 @@
 | 系统 | 包 | 打开方式 |
 |---|---|---|
 | Windows x64 | `CTFKit-Windows-x64.zip` | 解压整个目录，再打开其中的 `CTFKit.exe` |
-| Linux x64 | `CTFKit-Linux-x64.tar.gz` | 解压后进入目录，打开 `CTFKit`。Glibc 桌面环境需要系统提供 GTK 等图形库 |
+| Linux x64 | `CTFKit-Linux-amd64.deb` 或 `CTFKit-Linux-x64.tar.gz` | Debian 和 Ubuntu 可安装 DEB 后从应用菜单启动。便携包解压后运行 `launch-ctfkit.sh`，需要支持用户命名空间沙箱的 Glibc 桌面环境 |
 | Android 7.0+ | `CTFKit-Android-debug.apk` | 用 Android 系统的文件管理器打开 APK。该直装包使用调试签名，支持 ARM64 和 x86_64 |
 | iPhone / iPad | Safari 主屏幕版 | 在 Safari 打开在线工具包，从分享菜单选择「添加到主屏幕」。首次在线打开，待 Python 就绪后可使用离线工具 |
 | Apple 原生开发包 | `CTFKit-iOS-Simulator.zip` 与 `CTFKit-iOS-unsigned.ipa` | 模拟器包在 Mac 的 Xcode Simulator 中打开。真机 IPA 是无签名开发包，需要适配该设备的 Apple 签名和配置描述文件 |

@@ -17,7 +17,13 @@ jobs:
           mkdir -p dist
           curl -fsSL https://github.com/DeepShawn/CTF/releases/download/v0.3.0/CTFKit.html -o dist/CTFKit.html
           echo '7e81c6110d099bfb1b6d7972d7f8172f47d4f6bc00581731f0f763a65ae7633a  dist/CTFKit.html' | shasum -a 256 -c
-      - run: brew install xcodegen
+      - name: 安装固定版本的 XcodeGen
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --max-time 60 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o xcodegen.zip
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip' | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          printf '%s\n' "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - run: bash apps/ios/build.sh dist/CTFKit.html dist/ios
       - name: 测试 iOS 26 模拟器
         timeout-minutes: 8

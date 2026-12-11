@@ -1,0 +1,31 @@
+name: 网页与离线 HTML 发布
+
+on:
+  push:
+    branches: [releases/v0.3.1]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: 生成离线 HTML
+        run: python3 scripts/build_portable.py
+      - name: 发布单文件 HTML
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.3.1 > /dev/null 2>&1; then exit 0; fi
+          (cd dist && sha256sum CTFKit.html > SHA256SUMS.txt)
+          gh release create v0.3.1 dist/CTFKit.html dist/SHA256SUMS.txt \
+            --title 'CTFKit v0.3.1 · 网页链接更新' --target "$GITHUB_SHA" --latest=false \
+            --notes '单文件 HTML 和 GitHub Pages 的跳转链接已去掉文字下划线和地址中的下划线。原来的站内工具链接会跳到新地址。[在线工具包](https://deepshawn.github.io/CTF/) · [多端工具包](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'

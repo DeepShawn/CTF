@@ -2,6 +2,7 @@
 // 计算交给 worker.js 中的 Python（Pyodide）完成。
 import Tessera from './tessera/tessera.js';
 import { renderMarkdown, esc } from './md.js';
+import { toolHref } from './routes.js';
 import { mountTrace } from './trace.js';
 import { Python } from './runtime.js';
 import { readStored, writeStored } from './storage.js';
@@ -93,7 +94,7 @@ function renderSidebar(q = '') {
     if (!tools.length) continue;
     html += `<span class="ts-overline ts-sidebar-section">${esc(meta.title)}${meta.chapter ? ' · ' + esc(meta.chapter) : ''}</span>`;
     for (const t of tools) {
-      html += `<a class="ts-sidebar-item" href="#/tool/${esc(t.id)}"${t.id === cur ? ' aria-current="page"' : ''}>`
+      html += `<a class="ts-sidebar-item" href="${toolHref(t.id)}"${t.id === cur ? ' aria-current="page"' : ''}>`
         + `<i data-icon="${ICONS[cat] || 'file'}"></i><span class="ts-sidebar-label">${esc(t.title)}</span></a>`;
     }
   }
@@ -104,7 +105,7 @@ function renderSidebar(q = '') {
 // ------------------------------------------------------------------ 首页
 
 function toolCard(t) {
-  return `<a class="ts-card ts-pressable ts-state tool-card" href="#/tool/${esc(t.id)}">
+  return `<a class="ts-card ts-pressable ts-state tool-card" href="${toolHref(t.id)}">
     <span class="tool-card-head"><span class="ts-title-3">${esc(t.title)}</span>${t.chapter ? `<span class="ts-tag">${esc(t.chapter)}</span>` : ''}</span>
     <span class="ts-body-sm ts-secondary">${esc(t.summary)}</span></a>`;
 }
@@ -614,12 +615,17 @@ function renderTool(id) {
 
 function currentToolId() {
   const m = location.hash.match(/^#\/tool\/(.+)$/);
-  try { return m ? decodeURIComponent(m[1]) : null; } catch (_) { return null; }
+  if (!m) return null;
+  let id;
+  try { id = decodeURIComponent(m[1]); } catch (_) { return null; }
+  if (toolsById.has(id)) return id;
+  const href = toolHref(id);
+  return manifest.tools.find(tool => toolHref(tool.id) === href)?.id ?? id;
 }
 
 function openTool(id, params) {
   pendingInput = {id, params};
-  const hash = '#/tool/' + encodeURIComponent(id);
+  const hash = toolHref(id);
   if (location.hash === hash) route();
   else location.hash = hash;
 }
@@ -635,6 +641,13 @@ function route() {
   routeCleanup?.();
   routeCleanup = null;
   const id = currentToolId();
+  if (id && toolsById.has(id)) {
+    const href = toolHref(id);
+    if (location.hash !== href) {
+      location.replace(href);
+      return;
+    }
+  }
   const [, section, detail] = location.hash.split('/');
   const tabs = {learn: '学习', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
   const active = !id && Object.hasOwn(tabs, section) ? section : 'tools';

@@ -1,4 +1,5 @@
 import { esc, renderMarkdown } from './md.js';
+import { toolHref } from './routes.js';
 import { Python } from './runtime.js';
 import { readStored, writeStored } from './storage.js';
 import { bindFilters, filters, renderKali, renderResources } from './guide-ui.js';
@@ -6,7 +7,7 @@ import { bindFilters, filters, renderKali, renderResources } from './guide-ui.js
 const STATE = 'ctfkit:study';
 const SMALL_BUTTON = 'ts-button ts-sm ts-pressable ts-state';
 const BUTTON = 'ts-button ts-pressable ts-state';
-const toolLink = (tool) => `<a class="${SMALL_BUTTON}" href="#/tool/${encodeURIComponent(tool.id)}">${esc(tool.title)}</a>`;
+const toolLink = (tool) => `<a class="${SMALL_BUTTON}" href="${toolHref(tool.id)}">${esc(tool.title)}</a>`;
 
 function localState() {
   const data = readStored(STATE, {}) || {};

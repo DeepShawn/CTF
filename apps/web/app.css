@@ -1,5 +1,8 @@
 /* CTFKit Web 布局与学习工作台。 */
 body { margin: 0; background: var(--ts-bg-canvas); color: var(--ts-text-primary); }
+a:any-link { text-decoration: none; }
+a.ts-link { font-weight: 600; transition-property: background-color; }
+a.ts-link:is(:hover, :focus-visible) { background-color: var(--ts-state-hover); }
 .shell { display: flex; min-height: 100vh; }
 .shell > .ts-sidebar { position: sticky; top: 0; height: 100vh; flex: none; }
 .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -1,0 +1,158 @@
+name: 多端工具包
+
+on:
+  push:
+    branches: [releases/v0.3.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ctfkit-distribution-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline:
+    name: 离线工作区
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: 构建离线 HTML
+        run: python3 scripts/build_portable.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-html
+          path: dist/CTFKit.html
+          if-no-files-found: error
+
+  desktop:
+    name: ${{ matrix.label }}
+    needs: offline
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, platform: win32, label: Windows x64}
+          - {runner: ubuntu-24.04, platform: linux, label: Linux x64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-html
+          path: dist
+      - name: 打包桌面应用
+        run: |
+          npm ci --prefix apps/desktop --ignore-scripts --no-audit --no-fund
+          node apps/desktop/package-app.mjs ${{ matrix.platform }} dist/CTFKit.html dist/desktop
+      - name: Windows 启动验证与归档
+        if: matrix.platform == 'win32'
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "dist/desktop/CTFKit-win32-x64/CTFKit.exe" -ArgumentList "--ctfkit-smoke-test" -Wait -PassThru
+          if ($app.ExitCode -ne 0) { exit $app.ExitCode }
+          Compress-Archive -Path dist/desktop/CTFKit-win32-x64 -DestinationPath dist/CTFKit-Windows-x64.zip
+      - name: Linux 启动验证与归档
+        if: matrix.platform == 'linux'
+        run: |
+          xvfb-run -a dist/desktop/CTFKit-linux-x64/CTFKit --ctfkit-smoke-test
+          tar -C dist/desktop -czf dist/CTFKit-Linux-x64.tar.gz CTFKit-linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: |
+            dist/CTFKit-Windows-x64.zip
+            dist/CTFKit-Linux-x64.tar.gz
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: 核对分发配置
+        run: PYTHONPATH=core python3 -c 'from ctfkit.registry import manifest; assert not {"hash.crack", "web.ssrf", "pwn.fmtstr"} & {t["id"] for t in manifest()["tools"]}'
+      - name: 构建 Android 调试签名包
+        working-directory: apps/android
+        run: gradle :app:assembleDebug --no-daemon --max-workers=2
+      - name: 验证包签名
+        run: |
+          mkdir -p dist
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk dist/CTFKit-Android-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/CTFKit-Android-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: dist/CTFKit-Android-debug.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS 26
+    needs: offline
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: offline-html
+          path: dist
+      - name: 准备 XcodeGen
+        run: brew install xcodegen
+      - name: 构建 iOS 与模拟器工具包
+        run: bash apps/ios/build.sh dist/CTFKit.html dist/ios
+      - name: 启动模拟器并验证离线环境
+        timeout-minutes: 8
+        run: bash apps/ios/smoke-simulator.sh dist/ios/simulator/Build/Products/Release-iphonesimulator/CTFKit.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-apps
+          path: |
+            dist/ios/CTFKit-iOS-unsigned.ipa
+            dist/ios/CTFKit-iOS-Simulator.zip
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: [offline, desktop, android, ios]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist/release
+          merge-multiple: true
+      - name: 生成 SHA-256 校验清单
+        working-directory: dist/release
+        run: sha256sum CTFKit.html CTFKit-Windows-x64.zip CTFKit-Linux-x64.tar.gz CTFKit-Android-debug.apk CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS.txt
+      - name: 发布下载包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v0.3.0 dist/release/* --target "$GITHUB_SHA" \
+            --title 'CTFKit v0.3.0 · 多端离线工具包' --notes-file docs/release-v030.md

@@ -1,0 +1,54 @@
+name: iOS 26 备用构建
+
+on:
+  push:
+    branches: [releases/v0.3.0-ios-intel]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: 下载已发布的离线工作区
+        run: |
+          mkdir -p dist
+          curl -fsSL https://github.com/DeepShawn/CTF/releases/download/v0.3.0/CTFKit.html -o dist/CTFKit.html
+          echo '7e81c6110d099bfb1b6d7972d7f8172f47d4f6bc00581731f0f763a65ae7633a  dist/CTFKit.html' | shasum -a 256 -c
+      - run: brew install xcodegen
+      - run: bash apps/ios/build.sh dist/CTFKit.html dist/ios
+      - name: 测试 iOS 26 模拟器
+        timeout-minutes: 8
+        run: bash apps/ios/smoke-simulator.sh dist/ios/simulator/Build/Products/Release-iphonesimulator/CTFKit.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-apps-intel
+          path: |
+            dist/ios/CTFKit-iOS-unsigned.ipa
+            dist/ios/CTFKit-iOS-Simulator.zip
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-apps-intel
+          path: dist/ios
+      - name: 补齐现有 Release 的 iOS 包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.3.0 --json assets --jq '.assets[].name' | grep -Eq '^CTFKit-iOS-(unsigned\.ipa|Simulator\.zip)$'; then
+            echo '另一构建任务已开始发布 iOS 产物。'
+            exit 0
+          fi
+          cd dist/ios
+          sha256sum CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS-iOS.txt
+          gh release upload v0.3.0 CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip SHA256SUMS-iOS.txt
+          gh release edit v0.3.0 --prerelease=false --notes-file ../../docs/release-v030.md

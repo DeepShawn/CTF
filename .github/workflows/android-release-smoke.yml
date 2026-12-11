@@ -1,0 +1,50 @@
+name: Android 公开下载包验证
+
+on:
+  push:
+    branches: [releases/v0.3.0-android-verify]
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools emulator system-images;android-30;default;x86_64"
+      - name: 下载已签名的 Android 包
+        run: |
+          curl -fsSL --max-time 60 https://github.com/DeepShawn/CTF/releases/download/v0.3.0/CTFKit-Android-debug.apk -o CTFKit.apk
+          echo '939eba4e2542ccec6a2082547a4f39c484e93e0c07f55fad7c43ed84dc04afa5  CTFKit.apk' | sha256sum -c
+      - name: 断网安装并启动 APK
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          printf 'no\n' | avdmanager create avd -n ctfkit -k 'system-images;android-30;default;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd ctfkit -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          for attempt in {1..40}; do
+            booted=$(adb shell getprop sys.boot_completed | tr -d '\r')
+            if [ "$booted" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$booted" = 1
+          adb shell input keyevent 82
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb install CTFKit.apk
+          adb shell am start -W -n com.ctfkit.app/.MainActivity
+          for attempt in {1..10}; do
+            adb shell uiautomator dump /sdcard/ctfkit-ui.xml || continue
+            adb exec-out cat /sdcard/ctfkit-ui.xml > "$RUNNER_TEMP/ctfkit-ui.xml"
+            if grep -q 'CTF 工具包' "$RUNNER_TEMP/ctfkit-ui.xml" && grep -q '搜索 [0-9]' "$RUNNER_TEMP/ctfkit-ui.xml"; then
+              echo 'Android 已在离线模拟器中加载 Python 工具列表。'
+              exit 0
+            fi
+            sleep 3
+          done
+          adb logcat -d -s AndroidRuntime
+          exit 1

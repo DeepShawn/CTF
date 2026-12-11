@@ -19,8 +19,10 @@ struct WorkspaceSurface: UIViewRepresentable {
 final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     @Published private(set) var page: WorkspacePage = .tools
     @Published var export: WorkspaceExport?
+    @Published private(set) var errorMessage: String?
 
-    private let source = Bundle.main.url(forResource: "CTFKit", withExtension: "html")
+    private var localAddress: URL?
+    private var server: LocalAssetServer?
     private var destinations: [ObjectIdentifier: URL] = [:]
     private var loaded = false
     private var pendingPage = false
@@ -43,11 +45,31 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
         view.scrollView.contentInsetAdjustmentBehavior = .always
-        if let source {
-            view.loadFileURL(source, allowingReadAccessTo: source.deletingLastPathComponent())
-        }
+        startWorkspace(in: view)
         return view
     }()
+
+    private func startWorkspace(in view: WKWebView) {
+        do {
+            guard let source = Bundle.main.url(forResource: "CTFKit", withExtension: "html") else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            let server = try LocalAssetServer(document: Data(contentsOf: source, options: .mappedIfSafe))
+            self.server = server
+            server.start { [weak self, weak view] result in
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success(let url):
+                        self?.localAddress = url
+                        view?.load(URLRequest(url: url))
+                    case .failure(let error): self?.errorMessage = error.localizedDescription
+                    }
+                }
+            }
+        } catch {
+            DispatchQueue.main.async { self.errorMessage = error.localizedDescription }
+        }
+    }
 
     func open(_ destination: WorkspacePage) {
         page = destination
@@ -89,9 +111,10 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
-        if action.shouldPerformDownload && ["blob", "data", "file"].contains(url.scheme ?? "") {
+        if action.shouldPerformDownload && ["blob", "data"].contains(url.scheme ?? "") {
             decisionHandler(.download)
-        } else if url.isFileURL && url.path == source?.path {
+        } else if url.scheme == "http", url.host == localAddress?.host,
+                  url.port == localAddress?.port, url.path == localAddress?.path {
             decisionHandler(.allow)
         } else {
             if url.scheme == "https", action.navigationType == .linkActivated {

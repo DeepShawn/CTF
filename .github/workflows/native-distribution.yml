@@ -158,7 +158,7 @@ jobs:
 
   release:
     name: GitHub Release
-    needs: [offline, desktop, android, ios]
+    needs: [offline, desktop, android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -168,12 +168,43 @@ jobs:
         with:
           path: dist/release
           merge-multiple: true
+      - name: 打包 Apple 原生源码
+        run: |
+          cp -R apps/ios "$RUNNER_TEMP/CTFKit-iOS-Source"
+          mkdir -p "$RUNNER_TEMP/CTFKit-iOS-Source/dist"
+          cp dist/release/CTFKit.html "$RUNNER_TEMP/CTFKit-iOS-Source/dist/"
+          cd "$RUNNER_TEMP"
+          zip -qr "$GITHUB_WORKSPACE/dist/release/CTFKit-iOS-Source.zip" CTFKit-iOS-Source
       - name: 生成 SHA-256 校验清单
         working-directory: dist/release
-        run: sha256sum CTFKit.html CTFKit-Windows-x64.zip CTFKit-Linux-x64.tar.gz CTFKit-Linux-amd64.deb CTFKit-Android-debug.apk CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS.txt
+        run: sha256sum CTFKit.html CTFKit-Windows-x64.zip CTFKit-Linux-x64.tar.gz CTFKit-Linux-amd64.deb CTFKit-Android-debug.apk CTFKit-iOS-Source.zip > SHA256SUMS.txt
       - name: 发布下载包
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v0.3.0 dist/release/* --target "$GITHUB_SHA" \
-            --title 'CTFKit v0.3.0 · 多端离线工具包' --notes-file docs/release-v030.md
+          gh release create v0.3.0 dist/release/CTFKit.html dist/release/CTFKit-Windows-x64.zip \
+            dist/release/CTFKit-Linux-x64.tar.gz dist/release/CTFKit-Linux-amd64.deb \
+            dist/release/CTFKit-Android-debug.apk dist/release/CTFKit-iOS-Source.zip dist/release/SHA256SUMS.txt \
+            --prerelease --target "$GITHUB_SHA" --title 'CTFKit v0.3.0 · 多端离线工具包' \
+            --notes-file docs/release-v030-preview.md
+
+  release-ios:
+    name: 发布 iOS 原生构建
+    needs: [ios, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-apps
+          path: dist/ios
+      - name: 校验并发布 Apple 原生包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist/ios
+          sha256sum CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS-iOS.txt
+          gh release upload v0.3.0 CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip SHA256SUMS-iOS.txt
+          gh release edit v0.3.0 --prerelease=false --notes-file ../../docs/release-v030.md

@@ -43,7 +43,13 @@ struct WorkspaceView: View {
     @StateObject private var browser = WorkspaceBrowser()
 
     var body: some View {
-        WorkspaceSurface(browser: browser)
+        Group {
+            if let message = browser.errorMessage {
+                ContentUnavailableView("无法打开工具包", systemImage: "exclamationmark.triangle", description: Text(message))
+            } else {
+                WorkspaceSurface(browser: browser)
+            }
+        }
             .ignoresSafeArea(edges: .top)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 navigationDock

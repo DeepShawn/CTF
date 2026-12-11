@@ -16,6 +16,7 @@ def export_source(output):
         shutil.copytree(ROOT / name, output / name, ignore=shutil.ignore_patterns(
             "__pycache__", "*.pyc", "build", ".gradle", ".DS_Store", "local.properties", "node_modules"))
     for name in ("LICENSE", ".gitignore", "docs/portable.md", "docs/platforms.md", "docs/release-v030.md",
+                 "docs/release-v030-preview.md",
                  "env/runner.py", "core/pyproject.toml", ".github/workflows/native-distribution.yml",
                  "vendor/TesseraUI/LICENSE", "scripts/build_portable.py", "scripts/build_web.py",
                  "vendor/TesseraUI/platforms/android/tessera/build.gradle.kts",

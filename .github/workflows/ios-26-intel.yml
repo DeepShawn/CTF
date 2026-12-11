@@ -1,4 +1,4 @@
-name: iOS 26 备用构建
+name: iOS 26 公开下载包验证
 
 on:
   push:
@@ -8,79 +8,30 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  simulator:
     runs-on: macos-26-intel
-    outputs:
-      simulator: ${{ steps.smoke.outcome }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: 提前启动 iOS 26 模拟器
-        timeout-minutes: 2
-        continue-on-error: true
-        run: bash apps/ios/smoke-simulator.sh --preboot
-      - name: 下载已发布的离线工作区
+      - name: 校验并打开 Release 中的模拟器包
         run: |
           mkdir -p dist
-          curl -fsSL https://github.com/DeepShawn/CTF/releases/download/v0.3.0/CTFKit.html -o dist/CTFKit.html
-          echo '7e81c6110d099bfb1b6d7972d7f8172f47d4f6bc00581731f0f763a65ae7633a  dist/CTFKit.html' | shasum -a 256 -c
-      - name: 安装固定版本的 XcodeGen
-        run: |
-          cd "$RUNNER_TEMP"
-          curl -fsSL --max-time 60 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o xcodegen.zip
-          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip' | shasum -a 256 -c
-          unzip -q xcodegen.zip
-          printf '%s\n' "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - run: bash apps/ios/build.sh dist/CTFKit.html dist/ios
-      - name: 核对两个 Apple 包的版本号
-        run: |
-          for app in dist/ios/{device,simulator}/Build/Products/Release-iphone*/CTFKit.app; do
-            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = '0.3.0'
-            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = '3'
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios-apps-intel
-          path: |
-            dist/ios/CTFKit-iOS-unsigned.ipa
-            dist/ios/CTFKit-iOS-Simulator.zip
-          if-no-files-found: error
-      - name: 验证 iOS 26 应用启动和离线 Python
-        id: smoke
-        timeout-minutes: 7
-        continue-on-error: true
-        run: bash apps/ios/smoke-simulator.sh dist/ios/simulator/Build/Products/Release-iphonesimulator/CTFKit.app
-  publish:
-    needs: build
+          curl -fsSL --max-time 60 https://github.com/DeepShawn/CTF/releases/download/v0.3.0/CTFKit-iOS-Simulator.zip -o dist/CTFKit-iOS-Simulator.zip
+          echo 'c9038fecc70d2c6a7c85911e854c2ac28e77410c8d2affb4ef5f17b0d628b045  dist/CTFKit-iOS-Simulator.zip' | shasum -a 256 -c
+          ditto -x -k dist/CTFKit-iOS-Simulator.zip dist
+          codesign --verify --strict dist/CTFKit.app
+      - name: 验证 SwiftUI 应用启动和离线 Python
+        timeout-minutes: 10
+        run: bash apps/ios/smoke-simulator.sh dist/CTFKit.app
+
+  release:
+    needs: simulator
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: ios-apps-intel
-          path: dist/ios
-      - name: 更新现有 Release 的 Apple 包
+      - name: 标记原生包已通过模拟器测试
         env:
           GH_TOKEN: ${{ github.token }}
-          SIMULATOR_RESULT: ${{ needs.build.outputs.simulator }}
-        run: |
-          source="$RUNNER_TEMP/CTFKit-iOS-Source"
-          cp -R apps/ios "$source"
-          mkdir "$source/dist"
-          curl -fsSL --max-time 60 https://github.com/DeepShawn/CTF/releases/download/v0.3.0/CTFKit.html -o "$source/dist/CTFKit.html"
-          echo "7e81c6110d099bfb1b6d7972d7f8172f47d4f6bc00581731f0f763a65ae7633a  $source/dist/CTFKit.html" | sha256sum -c
-          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/dist/ios/CTFKit-iOS-Source.zip" CTFKit-iOS-Source)
-          gh release download v0.3.0 -p SHA256SUMS.txt -D "$RUNNER_TEMP"
-          (
-            cd dist/ios
-            sha256sum CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip > SHA256SUMS-iOS.txt
-            awk '$2 != "CTFKit-iOS-Source.zip"' "$RUNNER_TEMP/SHA256SUMS.txt" > SHA256SUMS.txt
-            sha256sum CTFKit-iOS-Source.zip >> SHA256SUMS.txt
-            gh release upload v0.3.0 CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip CTFKit-iOS-Source.zip SHA256SUMS-iOS.txt SHA256SUMS.txt --clobber
-          )
-          if [ "$SIMULATOR_RESULT" = success ]; then
-            gh release edit v0.3.0 --prerelease=false --notes-file docs/release-v030.md
-          else
-            gh release edit v0.3.0 --notes-file docs/release-v030-apple-preview.md
-          fi
+        run: gh release edit v0.3.0 --prerelease=false --notes-file docs/release-v030.md

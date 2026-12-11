@@ -10,7 +10,7 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 6
     steps:
       - uses: android-actions/setup-android@v3
         with:
@@ -24,9 +24,18 @@ jobs:
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           printf 'no\n' | avdmanager create avd -n ctfkit -k 'system-images;android-30;default;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd ctfkit -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd ctfkit -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader -feature -Vulkan > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          if ! timeout 75s adb wait-for-device; then
+            cat "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
           for attempt in {1..40}; do
+            if ! kill -0 "$emulator_pid"; then
+              cat "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
             booted=$(adb shell getprop sys.boot_completed | tr -d '\r')
             if [ "$booted" = 1 ]; then break; fi
             sleep 3

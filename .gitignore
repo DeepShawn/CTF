@@ -1,0 +1,16 @@
+dist/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.venv/
+env/docker/extra-ca/*.crt
+
+# Android
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
+apps/android/.idea/
+*.iml
+.kotlin/

@@ -117,13 +117,30 @@ jobs:
   ios:
     name: iOS 26
     needs: offline
-    runs-on: macos-26
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: offline-html
           path: dist
+      - name: 选择 Xcode 26
+        run: |
+          xcode=$(python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          versions = []
+          for app in Path('/Applications').glob('Xcode_26.*.app'):
+              match = re.fullmatch(r'Xcode_(26(?:\.\d+)+)\.app', app.name)
+              if match:
+                  versions.append((tuple(map(int, match[1].split('.'))), app))
+          if not versions:
+              raise SystemExit('没有找到 Xcode 26')
+          print(max(versions)[1] / 'Contents/Developer')
+          PY
+          )
+          printf 'DEVELOPER_DIR=%s\n' "$xcode" >> "$GITHUB_ENV"
       - name: 准备 XcodeGen
         run: brew install xcodegen
       - name: 构建 iOS 与模拟器工具包

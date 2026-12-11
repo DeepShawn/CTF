@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 022
 
 source=$(cd -- "${1:?缺少 Linux 应用目录}" && pwd)
 destination=${2:?缺少 deb 输出路径}
@@ -7,10 +8,12 @@ version=${3:?缺少版本号}
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 staging=$(mktemp -d)
 trap 'rm -rf -- "$staging"' EXIT
+chmod 755 "$staging"
 
 mkdir -p "$staging/DEBIAN" "$staging/opt/ctfkit" "$staging/usr/bin" \
     "$staging/usr/share/applications" "$staging/usr/share/icons/hicolor/512x512/apps"
 cp -R "$source/." "$staging/opt/ctfkit/"
+chmod -R a+rX "$staging/opt/ctfkit"
 chmod 4755 "$staging/opt/ctfkit/chrome-sandbox"
 ln -s /opt/ctfkit/CTFKit "$staging/usr/bin/ctfkit-desktop"
 cp "$here/../web/icons/ctfkit-512.png" "$staging/usr/share/icons/hicolor/512x512/apps/ctfkit.png"

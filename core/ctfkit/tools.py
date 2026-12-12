@@ -31,3 +31,5 @@ from .crypto import enumeration as crypto_enumeration
 from .crypto import workshop as crypto_workshop
 from .forensics import records as forensics_records
 from .web import defense as web_defense
+from .lessons import basics, crypto, web, systems, heap, industry  # noqa: F401
+from .crypto import known_plain  # noqa: F401

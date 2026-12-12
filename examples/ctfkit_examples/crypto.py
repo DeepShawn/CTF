@@ -192,3 +192,85 @@ def vigenere_letters(text, key):
         shift = ord(key[index % len(key)]) - first
         output.append(chr(first + (ord(letter) - first + shift) % 26))
     return "".join(output)
+
+
+def xor_observed(cipher, known, offset=0):
+    """只回代给出的已知字节，不外推其他位置。"""
+    if not known or offset < 0 or offset + len(known) > len(cipher):
+        raise ValueError("已知片段超出密文范围")
+    observed = ["??"] * len(cipher)
+    for i, p in enumerate(known, offset):
+        k = p ^ cipher[i]
+        assert p ^ k == cipher[i]
+        observed[i] = f"{k:02x}"
+    return " ".join(observed)
+
+
+def xor_period_sample(cipher, known, period, offset=0):
+    """输入明确的重复周期，标记还没有观测到的项。"""
+    if not known or not 1 <= period <= 128 or offset < 0 or offset + len(known) > len(cipher):
+        raise ValueError("请核对周期与位置")
+    key = [None] * period
+    for i, p in enumerate(known, offset):
+        j = i % period
+        value = p ^ cipher[i]
+        if key[j] not in (None, value):
+            raise ValueError(f"位置 {i} 与先前给出的条件不符")
+        key[j] = value
+    return " ".join("??" if k is None else f"{k:02x}" for k in key)
+
+
+def caesar_known(cipher, prefix):
+    """两个序号的差给出位移，用其余字母核对。"""
+    if not prefix or len(prefix) > len(cipher) or not all("A" <= c <= "Z" for c in cipher + prefix):
+        raise ValueError("请填写对齐的大写英文字母")
+    shift = (ord(cipher[0]) - ord(prefix[0])) % 26
+    output = "".join(chr(65 + (ord(c) - 65 - shift) % 26) for c in cipher)
+    if not output.startswith(prefix):
+        raise ValueError("位移不一致")
+    return shift, output
+
+
+def vigenere_known(cipher, prefix, period):
+    """根据大写字母前缀观察重复位移。"""
+    if not 1 <= period <= 32 or not prefix or len(prefix) > len(cipher):
+        raise ValueError("请核对前缀和周期")
+    if not all("A" <= c <= "Z" for c in cipher + prefix):
+        raise ValueError("请只用大写英文字母")
+    key = ["?"] * period
+    for i, p in enumerate(prefix):
+        k = chr(65 + (ord(cipher[i]) - ord(p)) % 26)
+        if key[i % period] not in ("?", k):
+            raise ValueError("前缀与周期不符")
+        key[i % period] = k
+    return "".join(key)
+
+
+def affine_known(cipher, prefix):
+    """第一个字母约束 b，后面的字母检验候选。"""
+    if not prefix or len(prefix) > len(cipher) or not all("A" <= c <= "Z" for c in cipher + prefix):
+        raise ValueError("请填写对齐的大写英文字母")
+    pairs = [(ord(p) - 65, ord(c) - 65) for p, c in zip(prefix, cipher)]
+    matches = []
+    for a in range(1, 26):
+        if math.gcd(a, 26) != 1:
+            continue
+        b = (pairs[0][1] - a * pairs[0][0]) % 26
+        if all((a * p + b) % 26 == c for p, c in pairs):
+            matches.append((a, b))
+    return matches
+
+
+def hill_known(cipher, plain):
+    """两个二字母分组作为两列，计算二阶密钥矩阵。"""
+    if len(plain) != 4 or len(cipher) != 4 or not all("A" <= c <= "Z" for c in plain + cipher):
+        raise ValueError("两栏各填四个大写字母")
+    a, c, b, d = [ord(ch) - 65 for ch in plain]
+    u, w, v, x = [ord(ch) - 65 for ch in cipher]
+    inv = pow(a * d - b * c, -1, 26)
+    result = []
+    for left, right in [(u, v), (w, x)]:
+        result.append([(left * d - right * c) * inv % 26, (-left * b + right * a) * inv % 26])
+    if math.gcd(result[0][0] * result[1][1] - result[0][1] * result[1][0], 26) != 1:
+        raise ValueError("得到的密钥矩阵不可逆")
+    return result

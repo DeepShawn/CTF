@@ -186,4 +186,8 @@ def zip_structure(file=b"", *, _step=None):
 )
 def hardening(file=b""):
     header, protections = checksec(file)
+    if not header["phnum"]:
+        symbol = "找到符号文字，需复核" if b"__stack_chk_fail" in file else "未找到符号文字"
+        return fields([["位数", header["bits"]], ["程序头", "无，无法确定最终装载时的保护状态"],
+                       ["Canary（栈保护）", symbol]])
     return fields([["位数", 64 if header["is64"] else 32], *list(protections.items())])

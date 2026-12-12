@@ -16,6 +16,8 @@ MODULES = (
     "stego.image", "stego.text", "stego.audio",
     "web.inspection", "reverse.tools", "ics.tools", "misc.py2check", "misc.flagsearch", "misc.localdata",
     "crypto.enumeration", "crypto.workshop", "forensics.records", "web.defense",
+    "crypto.known_plain",
+    "lessons.basics", "lessons.crypto", "lessons.web", "lessons.systems", "lessons.heap", "lessons.industry",
     "portable_profile",
 )
 

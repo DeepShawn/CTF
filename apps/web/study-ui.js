@@ -157,7 +157,9 @@ function renderScripts(root, ctx, draft, selectedId) {
     root.querySelector('#script-info').innerHTML = renderMarkdown(item.summary);
     const tool = ctx.tools.get(item.tool);
     root.querySelector('#script-related').innerHTML = (tool ? toolLink(tool) : '') +
-      (item.demo ? `<a class="${SMALL_BUTTON}" href="#/book/enum">爆破与枚举</a>` : '');
+      (item.demo ? `<a class="${SMALL_BUTTON}" href="#/book/enum">爆破与枚举</a>` : '') +
+      (item.knownIndex == null ? '' : `<a class="${SMALL_BUTTON}" href="${toolHref(item.tool, item.id)}">运行配套演示</a>
+        <a class="${SMALL_BUTTON}" href="#/book/known">已知明文专题</a>`);
     root.querySelector('#script-expected').textContent = item.expected;
   }
   showExample();

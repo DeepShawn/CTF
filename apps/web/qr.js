@@ -78,7 +78,7 @@ async function paintFile(canvas, file) {
   }
 }
 
-export function renderQr(view, init, onSuccess, initial) {
+export function renderQr(view, init, onSuccess, initial, lesson) {
   view.innerHTML = `
     <header class="study-head"><h1 class="ts-title-1">二维码读取与绘制</h1>
     <p class="ts-secondary">上传图片，或生成模块方阵并手动修补。识别结果在本页以文本显示。</p></header>
@@ -166,5 +166,26 @@ export function renderQr(view, init, onSuccess, initial) {
     const link = Object.assign(document.createElement('a'), {href: canvas.toDataURL('image/png'), download: 'ctfkit-qr.png'});
     link.click();
   };
-  if (initial?.$b64) open(new Blob([Uint8Array.from(atob(initial.$b64), char => char.charCodeAt(0))]));
+  if (lesson) {
+    el('qr-content').value = lesson.content;
+    el('qr-generate').click();
+    if (lesson.repair) {
+      const rows = matrixFrom(matrix.value);
+      for (let y = 0; y < 7; y++) rows[y].fill(0, 0, 7);
+      const damaged = rows.map(row => row.join('')).join('\n');
+      const replay = document.createElement('button');
+      replay.className = 'ts-button ts-state ts-pressable';
+      replay.textContent = '查看缺损样本';
+      replay.id = 'qr-damaged';
+      replay.onclick = () => {
+        matrix.value = damaged;
+        el('qr-render').click();
+        status.textContent = '左上角定位图案缺失。点「补全定位图案」再识别。';
+      };
+      el('qr-finders').after(replay);
+      matrix.value = damaged;
+      el('qr-finders').click();
+      if (output.textContent) status.textContent = '已补全左上角定位图案并重新识别。';
+    }
+  } else if (initial?.$b64) open(new Blob([Uint8Array.from(atob(initial.$b64), char => char.charCodeAt(0))]));
 }

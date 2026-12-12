@@ -40,7 +40,7 @@ class OfflineBook(unittest.TestCase):
         topics = book["topics"]
         self.assertEqual(len(topics), 57)
         numbers = [item for entry in topics for item in [entry, *entry["sections"]]]
-        self.assertEqual(len(numbers), 282)
+        self.assertEqual(len(numbers), 283)
         self.assertEqual(len(set(t["id"] for t in numbers)), len(numbers))
         pages = [t["page"] for t in numbers]
         self.assertEqual(sorted(pages), pages)
@@ -141,3 +141,110 @@ class OfflineBook(unittest.TestCase):
             ("pwn.bounds", {"unit": "0"}), ("ics.rtu", {"text": "00"}),
         ]:
             self.assertFalse(self.reg.run(key, params)["ok"], key)
+
+    def test_each_subsection_runs_its_own_preset(self):
+        from content.section_tools import assignments
+
+        rows = [row for t in self.study["book"]["topics"] for row in t["sections"]]
+        self.assertEqual(len(rows), 226)
+        self.assertEqual(len({(r["id"], r["tool"]) for r in rows}), 226)
+        self.assertEqual({r["id"] for r in rows}, set(assignments(browser=False)))
+        self.assertEqual([r["id"] for r in rows if r["id"].startswith("5.0.")], ["5.0.0", "5.0.1", "5.0.2"])
+        signatures = set()
+        for row in rows:
+            key, params = row["tool"], row["params"]
+            with self.subTest(section=row["id"], tool=key):
+                self.assertTrue(row["hint"] and row["action"])
+                self.assertIn(key, self.available)
+                if key == "stego.qr":
+                    self.assertTrue(params["content"])
+                    self.assertEqual(params["repair"], row["id"] == "2.5.2")
+                    continue
+                spec = self.tools[key]
+                example = {**(spec["examples"] or [{}])[0], **params}
+                self.assertFalse(set(example) - {f["id"] for f in spec["inputs"] + spec["options"]})
+                signature = key, repr(sorted({**self.reg.defaults(spec), **example}.items()))
+                self.assertNotIn(signature, signatures)
+                signatures.add(signature)
+                output = self.output(key, **example)
+                self.assertTrue(output.get("value") or output.get("items") or output.get("rows") or output.get("data"))
+                if row["id"] == "3.2.5":
+                    self.assertEqual(output["value"], "85e813540f0ab405")
+                if row["id"] == "3.2.6":
+                    self.assertEqual(output["value"], "69c4e0d86a7b0430d8cdb78070b4c55a")
+                if row["id"] == "2.2.5":
+                    self.assertEqual(output["items"][1]["items"][0][1], "5")
+        for row in assignments(browser=False).values():
+            if row["tool"] == "stego.qrsize":
+                self.output(row["tool"], **row["params"])
+
+    def test_subsection_calculators(self):
+        def result(key, **params):
+            value = self.output(key, **params)
+            return dict((value["items"][0] if value["type"] == "group" else value)["items"])
+
+        self.assertEqual(result("modern.curveorder", p=97, a=2, b=3)["群阶（含无穷远点）"], 100)
+        self.assertEqual(result("modern.curveorder", p=5, a=3, b=2)["群阶（含无穷远点）"], 5)
+        self.assertEqual(result("modern.length", length=0)["CBC 字节数"], 16)
+        self.assertEqual(result("modern.length", length=16)["CBC 字节数"], 32)
+        self.assertEqual(result("stego.qrsize", kind="边长", value=177)["版本"], 40)
+        self.assertEqual(result("web.types", text='false\n"0"')["宽松相等 =="], "true")
+        self.assertEqual(result("web.types", text='false\n"0"')["严格相等 ==="], "false")
+        self.assertEqual(result("pwn.lifetime", text="A new X\nA free X\nA free X")["异常事件"], 1)
+        self.assertEqual(result("pwn.lifetime", text="A new X\nA move:B X\nB free X")["异常事件"], 0)
+        self.assertEqual(result("pwn.calls", text="+A +B -A")["错序次数"], 1)
+        self.assertEqual(result("pwn.links", text="x A - B\nx B A -")["异常项"], 0)
+        self.assertGreater(result("pwn.links", text="x A B B\nx B A A")["异常项"], 0)
+        self.assertEqual(result("pwn.pool", request=17, overhead=8, align="16", text="16 32")["需要的连续字节"], 32)
+        self.assertEqual(result("ics.logic", a=True, b=False, op="串联常闭 B")["本次 Y"], 1)
+        for key, params in [
+            ("stego.qrsize", {"kind": "边长", "value": 22}), ("modern.curveorder", {"p": 9}),
+            ("modern.curveorder", {"a": 0, "b": 0}), ("forensics.header", {"protocol": "FTP", "text": "x"}),
+            ("pwn.links", {"text": "A - -"}), ("web.types", {"text": '[]\n"1"'}),
+            ("web.parameters", {"text": "name=%FF"}), ("pwn.pool", {"text": "-3"}),
+        ]:
+            self.assertFalse(self.reg.run(key, params)["ok"], key)
+
+    def test_known_plaintext(self):
+        examples = [s for s in self.study["scripts"] if "knownIndex" in s]
+        self.assertEqual(len(examples), 7)
+        for script in examples:
+            key = script["tool"]
+            params = self.tools[key]["examples"][script["knownIndex"]]
+            traced = self.reg.trace(key, params)
+            self.assertTrue(traced["ok"], traced.get("error"))
+            self.assertEqual(traced["output"], self.output(key, **params))
+            self.assertGreater(len(traced["steps"]), 1)
+            self.assertTrue(all(step["algorithm"] and step["variables"] for step in traced["steps"]))
+
+        def summary(key, **params):
+            return dict(self.output(key, **params)["items"][0]["items"])
+
+        xor = "modern.known_plain"
+        classic = "classical.known_plain"
+        cipher = "62 4f 46 46 45"
+        observed = summary(xor, text=cipher, plain="Hel")
+        self.assertEqual(observed["明文预览"], "Hel□□")
+        self.assertEqual(observed["密钥流片段"], "2a 2a 2a ?? ??")
+        self.assertEqual(summary(xor, text=cipher, plain="Hel", period=1)["明文预览"], "Hello")
+        self.assertEqual(summary(xor, text=cipher, plain="48 ?? 6c", format="十六进制")["未知字节"], 3)
+        self.assertEqual(summary(xor, text="0f 0d 17 04 00 0c 0e 09", plain="OTE", offset=1, period=3)["明文预览"], "NOTEBOOK")
+        self.assertEqual(summary(xor, text="e4 bd a0", plain="你")["明文预览"], "你")
+        self.assertIn("冲突", self.reg.run(xor, {"text": cipher, "plain": "Hey", "period": 1})["error"])
+        self.assertEqual(summary(classic, text="KHOOR", plain="HE")["位移"], 3)
+        self.assertEqual(summary(classic, text="RIJVS", plain="HE", period=3, mode="维吉尼亚")["周期密钥"], "KE□")
+        self.assertEqual(summary(classic, text="IHHWVC", plain="A", mode="仿射")["相容参数组数"], 12)
+        self.assertEqual(self.output(classic, text="IHHWVC", plain="AF", mode="仿射")["items"][1]["rows"], [[5, 8, "AFFINE"]])
+        hill = summary(classic, text="HIATWS", plain="HELP", mode="希尔 2×2")
+        self.assertEqual(hill["密钥矩阵（按行）"], "3 3 2 5")
+        self.assertEqual(hill["明文预览"], "HELPME")
+        self.assertEqual(summary(classic, text="AAHIATWS", plain="AAHELP", mode="希尔 2×2")["明文预览"], "AAHELPME")
+        for key, params in [
+            (xor, {"text": "ff", "plain": "??", "format": "十六进制"}),
+            (xor, {"text": "ff", "plain": "Hi"}), (xor, {"text": "ff", "plain": "a", "offset": 1}),
+            (xor, {"text": "ff", "plain": "aa ?", "format": "十六进制"}),
+            (classic, {"text": "abcd", "plain": "aaaa", "mode": "希尔 2×2"}),
+            (classic, {"text": "HIATWS", "plain": "HELPAB", "mode": "希尔 2×2"}),
+            (classic, {"text": "AB", "plain": "AA"}), (classic, {"text": "AB", "plain": "中文"}),
+        ]:
+            self.assertFalse(self.reg.run(key, params)["ok"], (key, params))

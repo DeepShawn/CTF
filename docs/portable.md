@@ -1,14 +1,25 @@
 # CTFKit 离线工具包
 
-在桌面浏览器中打开 `CTFKit.html`。文件内嵌 101 个工具、上场前 10 分钟、12 节学习内容、117 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/releases/v0.3.0/docs/platforms.md)
+在桌面浏览器中打开 `CTFKit.html`。文件内嵌 134 个工具、上场前 10 分钟、12 节学习内容、124 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/releases/v0.3.0/docs/platforms.md)
 
 ## 按教材查找
 
-[教材目录](https://deepshawn.github.io/CTF/#/book) 收录第 0～8 章的 57 节和 225 个下级条目。可以搜索小节号、起始页或关键词。例如输入 `3.2.2` 或 `186`，就能找到单字节 XOR、已知密钥 XOR 和配套代码。离线 HTML 顶部有相同的入口。代码库 ZIP 中的 `教材索引.md` 也能打开本地脚本和预期输出。
+[教材目录](https://deepshawn.github.io/CTF/#/book) 收录第 0～8 章的 57 节和 226 个三级小节。每个小标题都可打开带预设参数、样本和观察提示的工具。多个小节可以使用同一个工具的不同模式。首页可直接输入小节号，目录还可按页码或关键词检索。代码 ZIP 中的 `教材索引.md` 按小节列出操作与提示，并链接到本地脚本和预期输出。
+
+先打开 [3.2.5 DES](https://deepshawn.github.io/CTF/#/tool/modern.block/3.2.5)，结果应为 `85e813540f0ab405`。点「下一小节」切到 [3.2.6 AES](https://deepshawn.github.io/CTF/#/tool/modern.block/3.2.6)，工具会更换密钥长度和输入，得到 `69c4e0d86a7b0430d8cdb78070b4c55a`。从「逐步运行」进入每一轮，查看算法、变量和当前状态。
 
 [爆破与枚举](https://deepshawn.github.io/CTF/#/book/enum) 收录 17 个可直接运行的演示。先点单字节 XOR 的「运行示例」，在结果里搜 `Hello` 找到 `0x2a`。打开「逐步运行」，点「运行当前输入」，查看各步的算法和变量。长表格支持本地筛选，复制结果保留全部行。
 
 古典密码、字节位序、字符编码和图像尺寸均可用本地样本演示。账号与压缩包章节提供脱敏日志分析、ZIP 结构检查和安全防护。短摘要碰撞采用固定 16 张卡片的玩具模型。目录中的原理与防护条目只提供对应的说明和核对工具。
+
+## 已知明文攻击
+
+[已知明文专题](https://deepshawn.github.io/CTF/#/book/known) 有 7 个离线演示。先看表格中同一段密文如何随假设变化，再点「打开演算，修改输入」。每个演示都能查看代码、核对回代和保存步骤截图。
+
+1. [只计算已知位置](https://deepshawn.github.io/CTF/#/tool/modern.known-plain/kpa-xor) 用 `Hel` 对齐 `62 4f 46`，得到 `2a 2a 2a`。没有其他条件时，末两项显示 `??`。
+2. [单字节重复](https://deepshawn.github.io/CTF/#/tool/modern.known-plain/kpa-single) 假设周期为 1，结果为 `Hello`。把已知片段换成 `Hey` 再运行，可以看到矛盾发生在哪个字节。
+3. [中间片段](https://deepshawn.github.io/CTF/#/tool/modern.known-plain/kpa-repeat) 以字节为单位填偏移。也可选择十六进制明文，用 `??` 跳过一个未知字节。
+4. [古典密码](https://deepshawn.github.io/CTF/#/tool/classical.known-plain) 支持凯撒、维吉尼亚、仿射和二阶希尔。用剩余字母检查已知前缀所推导的参数。多个相容候选需另找已知片段区分。
 
 ## 第一次使用
 

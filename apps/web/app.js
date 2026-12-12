@@ -21,6 +21,7 @@ let scriptDraft = null;
 let routeCleanup = null;
 const inline = globalThis.CTFKIT_INLINE;
 const toolsById = new Map();
+const lessons = new Map();
 
 // ------------------------------------------------------------------ Python Worker
 
@@ -135,6 +136,7 @@ function renderHome() {
         <a href="#/tool/encoding.magic"><span><strong>一段文字</strong><small>检查 Base64、十六进制等常见表示</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/forensics.filetype"><span><strong>一个文件</strong><small>读文件签名，确认文件格式</small></span><span aria-hidden="true">→</span></a>
         <a href="#/book/enum"><span><strong>爆破与枚举</strong><small>从 XOR、古典密码到图像位流</small></span><span aria-hidden="true">→</span></a>
+        <a href="#/book/known"><span><strong>已知明文攻击</strong><small>从 Hel 推导 XOR，比较四种古典密码</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/modern.block"><span><strong>密文与密钥</strong><small>看 AES 当前轮、变量值和输出</small></span><span aria-hidden="true">→</span></a>
       </aside>
     </section>
@@ -145,8 +147,9 @@ function renderHome() {
     </section>
     <section class="search-row home-toolbar">
       <h2 class="ts-title-2">全部工具</h2>
-      <div class="ts-input"><i data-icon="search"></i><input type="search" id="home-search" placeholder="搜索工具名称或关键字" aria-label="筛选全部工具" value="${esc(q)}"></div>
+      <div class="ts-input"><i data-icon="search"></i><input type="search" id="home-search" placeholder="输入工具名称或小节号，如 3.2.6" aria-label="筛选全部工具" value="${esc(q)}"></div>
     </section>
+    <div id="home-lesson"></div>
     <p class="ts-secondary" id="home-no-results" hidden>没有匹配的工具。可以试试 Base64、AES 或文件。</p>
     <div id="home-cats">${cats}</div>
     `;
@@ -162,7 +165,10 @@ function renderHome() {
   const filter = () => {
     const q = search.value.trim();
     writeStored('ctfkit:query', q);
-    let found = false;
+    const lesson = lessons.get(q);
+    $('#home-lesson').innerHTML = lesson ? `<a class="lesson-jump" href="${toolHref(lesson.tool, lesson.id)}">
+      <strong>${lesson.id} ${esc(lesson.title)}</strong><span>${esc(lesson.action || '运行演示')} →</span></a>` : '';
+    let found = !!lesson;
     for (const sec of view.querySelectorAll('.cat')) {
       let n = 0;
       sec.querySelectorAll('.tool-card').forEach((card) => {
@@ -414,14 +420,36 @@ function flowchartHtml(steps, id = 'flowchart-title') {
   </section>`;
 }
 
-function renderTool(id) {
-  const t = toolsById.get(id);
+function lessonHeader(lesson) {
+  if (!lesson) return '';
+  const adjacent = (item, text) => item ? `<a class="ts-link" href="${toolHref(item.tool, item.id)}" title="${esc(item.title)}">${text}</a>` : '';
+  if (lesson.knownIndex != null) return `<section class="lesson-info" data-section-id="${lesson.id}">
+    <div><a class="ts-link" href="#/book/known">← 已知明文专题</a>
+      <nav aria-label="相邻演示">${adjacent(lesson.prev, '上一个')}${adjacent(lesson.next, '下一个')}</nav></div>
+    <h2>${esc(lesson.title)}</h2>
+    <div class="md">${renderMarkdown(lesson.summary)}</div>
+  </section>`;
+  return `<section class="lesson-info" data-section-id="${lesson.id}">
+    <div><a class="ts-link" href="#/book/${lesson.id}">← 教材目录</a>
+      <span>第 ${lesson.page} 页</span>
+      <nav aria-label="相邻小节">${adjacent(lesson.prev, '上一小节')}${adjacent(lesson.next, '下一小节')}</nav>
+    </div>
+    <h2>${lesson.id} ${esc(lesson.title)} · ${esc(lesson.action)}</h2>
+    <p>${esc(lesson.hint)}</p>
+  </section>`;
+}
+
+function renderTool(id, lesson) {
+  const original = toolsById.get(id);
+  const t = lesson?.knownIndex != null ? {...original, examples: [original.examples[lesson.knownIndex]]}
+    : lesson ? {...original, chapter: lesson.id, examples: [{...original.examples?.[0], ...lesson.params}]} : original;
   if (!t) { view.innerHTML = `<div class="ts-empty"><h4 class="ts-empty-title">没有这个工具</h4><p class="ts-empty-text">${esc(id)}</p><a class="ts-button ts-pressable ts-state" href="#/">返回首页</a></div>`; Tessera.init(view); return; }
   setTitle(t.title);
   if (t.browser === 'qr') {
     const initial = pendingInput?.id === id ? pendingInput.params.file : null;
     pendingInput = null;
-    renderQr(view, node => Tessera.init(node), () => recordTool(id), initial);
+    renderQr(view, node => Tessera.init(node), () => recordTool(id), initial, lesson?.params);
+    if (lesson) view.insertAdjacentHTML('afterbegin', lessonHeader(lesson));
     return;
   }
   if (t.browser === 'video') {
@@ -432,10 +460,14 @@ function renderTool(id) {
   }
   const prefix = 'f-' + t.id.replace(/\W/g, '-');
   const cat = manifest.categories[t.category];
-  const related = study.scripts.filter(script => script.tool === t.id);
+  const related = study.scripts.filter(script => script.tool === t.id && (!lesson?.id.startsWith('kpa-') || script.id === lesson.id));
+  const knownTool = related.some(item => item.knownIndex != null);
+  const showKnown = knownTool || ['modern.xor_single', 'modern.xor', 'classical.caesar', 'classical.affine',
+    'classical.vigenere', 'classical.hill'].includes(id) || lesson?.id === '1.5.4';
   const chapter = t.chapter.split('～')[0].split('.').slice(0, 2).join('.');
   const topic = study.book.topics.find(item => item.id === chapter);
   view.innerHTML = `
+    ${lessonHeader(lesson)}
     <section class="tool-head">
       <div class="ts-breadcrumb-lite ts-caption ts-secondary"><a class="ts-link" href="#/">工具</a> / ${esc(cat.title)}</div>
       <div class="tool-title-row"><h1 class="ts-title-1">${esc(t.title)}</h1>
@@ -449,6 +481,7 @@ function renderTool(id) {
       <div class="tool-related">
         ${topic ? `<a class="ts-link" href="#/book/${chapter}">教材 ${chapter} · ${esc(topic.title)}</a>` : ''}
         ${related.map(item => `<a class="ts-link" href="#/scripts/${item.id}">代码 · ${esc(item.title)}</a>`).join('')}
+        ${showKnown ? '<a class="ts-link" href="#/book/known">已知明文攻击 · 逐步演算</a>' : ''}
         ${related.some(item => item.demo) ? '<a class="ts-link" href="#/book/enum">爆破与枚举</a>' : ''}
       </div>
     </section>
@@ -679,8 +712,8 @@ function renderTool(id) {
     }
   });
 
-  if (pendingInput?.id === t.id) {
-    writeParams(form, pendingInput.params);
+  if (lesson || pendingInput?.id === t.id || knownTool) {
+    writeParams(form, !lesson && pendingInput?.id === t.id ? pendingInput.params : t.examples[0]);
     pendingInput = null;
     updateVisibility(form);
     run();
@@ -690,7 +723,7 @@ function renderTool(id) {
 // ------------------------------------------------------------------ 路由
 
 function currentToolId() {
-  const m = location.hash.match(/^#\/tool\/(.+)$/);
+  const m = location.hash.match(/^#\/tool\/([^/]+)(?:\/(?:\d+\.\d+\.\d+|kpa-[a-z]+))?$/);
   if (!m) return null;
   let id;
   try { id = decodeURIComponent(m[1]); } catch (_) { return null; }
@@ -717,21 +750,23 @@ function route() {
   routeCleanup?.();
   routeCleanup = null;
   const id = currentToolId();
+  const selected = lessons.get(location.hash.split('/')[3]);
+  const lesson = selected?.tool === id ? selected : null;
   if (id && toolsById.has(id)) {
-    const href = toolHref(id);
+    const href = toolHref(id, lesson?.id);
     if (location.hash !== href) {
       location.replace(href);
       return;
     }
   }
   const [, section, detail] = location.hash.split('/');
-  const tabs = {learn: '学习', book: detail === 'enum' ? '爆破与枚举' : '教材目录', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
+  const tabs = {learn: '学习', book: detail === 'enum' ? '爆破与枚举' : detail === 'known' ? '已知明文攻击' : '教材目录', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
   const active = !id && Object.hasOwn(tabs, section) ? section : 'tools';
   document.querySelectorAll('[data-section]').forEach(link => {
     if (link.dataset.section === active) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  if (id) renderTool(id);
+  if (id) renderTool(id, lesson);
   else if (Object.hasOwn(tabs, section)) {
     setTitle(tabs[section]);
     routeCleanup = renderStudy(view, section, detail, {
@@ -769,6 +804,9 @@ async function main() {
   }
   manifest.tools.push(qrTool, videoTool);
   manifest.tools.forEach((t) => toolsById.set(t.id, t));
+  for (const ordered of [study.book.topics.flatMap(topic => topic.sections), study.scripts.filter(item => item.knownIndex != null)]) {
+    ordered.forEach((item, index) => lessons.set(item.id, {...item, prev: ordered[index-1], next: ordered[index+1]}));
+  }
   $('#version').textContent = 'v' + manifest.version;
   Tessera.onCommittedInput($('#side-search'), (v) => renderSidebar(v.trim()));
   $('#back').addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/'; });

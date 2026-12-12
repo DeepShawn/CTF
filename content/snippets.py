@@ -55,6 +55,13 @@ CATALOG = (
     ("extended-gcd", "密码学", "回代核对扩展欧几里得的系数", "返回最大公因数及系数 `x`、`y`。把它们代回 `30*x + 18*y`，结果应等于最大公因数。", crypto.extended_gcd, "30, 18"),
     ("crt-pair", "密码学", "合成两条同余条件", "求一个除以 3 余 2、除以 5 余 3 的最小非负数。结果为 8，每增加 15 都满足这两条条件。", crypto.crt_pair, "2, 3, 3, 5"),
     ("xor-known-steps", "密码学", "逐字节核对已知密钥的 XOR", "位置从 0 开始。每步展示输入字节、同一个已知密钥字节与结果。`48 XOR 2a` 得到 `62`。", crypto.xor_known_steps, "b'Hi', 0x2a"),
+    ("kpa-xor", "已知明文", "XOR · 只计算已知位置", "将 `Hel` 与密文前三字节对齐。结果为 `2a 2a 2a ?? ??`，后两项还没有依据。", crypto.xor_observed, "bytes.fromhex('62 4f 46 46 45'), b'Hel'"),
+    ("kpa-single", "已知明文", "XOR · 假定同一个字节重复", "假如周期为 1，前三项都应推出 `2a`。工具会标明最后两个字母是推算结果。", crypto.xor_period_sample, "bytes.fromhex('62 4f 46 46 45'), b'Hel', 1"),
+    ("kpa-repeat", "已知明文", "XOR · 从中间片段对齐", "已知 `OTE` 从偏移 1 开始，周期为 3。对应密钥位置依次是 1、2、0，按原顺序写出 `41 42 43`。", crypto.xor_period_sample, "bytes.fromhex('0f 0d 17 04 00 0c 0e 09'), b'OTE', 3, 1"),
+    ("kpa-caesar", "已知明文", "凯撒 · 用两对字母验证位移", "H 到 K 向后移动 3 位。检查 E 到 H 也移动了 3 位，再核对剩余字母。", crypto.caesar_known, "'KHOOR', 'HE'"),
+    ("kpa-vigenere", "已知明文", "维吉尼亚 · 按位置求位移", "按 A 为 0 计算，`RIJ` 减去 `HEL` 得到 `KEY`。将周期改为 4，观察未确定的位置。", crypto.vigenere_known, "'RIJVS', 'HEL', 3"),
+    ("kpa-affine", "已知明文", "仿射 · 缩小相容参数范围", "只知道 A 对应 I，仍有多种乘数。补充 F 对应 H 后，只剩 `a=5, b=8`。", crypto.affine_known, "'IHHWVC', 'AF'"),
+    ("kpa-hill", "已知明文", "希尔 · 从两列求二阶矩阵", "把 `HE` 和 `LP` 分别写成列向量。求出模逆，再左乘密文矩阵。结果按行是 `3 3 2 5`。", crypto.hill_known, "'HIAT', 'HELP'"),
     ("pkcs7-unpad", "密码学", "校验并移除 PKCS#7 填充", "先查总字节数，再用最后一个字节判断应移除多少字节。示例末尾的六个字节均为 `06`。", crypto.unpad_known, "b'Hi' + bytes([6]) * 6, 8"),
     ("sha-family", "密码学", "用三种 SHA 算法核对同一输入", "用 `abc` 比较 SHA-256、SHA-512 和 SHA3-256 的摘要。记录算法名才能准确复算。", crypto.sha_family, "b'abc'"),
     ("hmac-verify", "密码学", "验证已有的 HMAC 标签", "用已知消息与密钥重新计算，再和十六进制参考标签比较。尝试仅修改消息文本，观察结果变化。", crypto.verify_hmac_tag, "b'hello', b'classroom', '6e5ebf9ac851cdbadd32089a3af3b3799d63c4e294903ab4cca4f0b4cd87240f'"),
@@ -225,7 +232,8 @@ def script_archive(scripts, book=None):
             for topic in book["topics"]:
                 lines.extend(["", f"## {topic['id']} {topic['title']} · 第 {topic['page']} 页", "", topic["note"], ""])
                 for section in topic["sections"]:
-                    lines.append(f"- {section['id']} {section['title']} · 第 {section['page']} 页")
+                    lines.append(f"- {section['id']} {section['title']} · 第 {section['page']} 页 · {section['action']}")
+                    lines.append(f"  - {section['hint']}")
                 for key in topic["scripts"]:
                     lines.append(f"- [{by_id[key]}](snippets/{key}.py) · [输出](outputs/{key}.txt)")
             write("教材索引.md", "\n".join(lines) + "\n")

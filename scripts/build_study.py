@@ -14,7 +14,11 @@ def write_study(output, archives=None):
     from content.study import build_study
     from ctfkit.registry import manifest
 
-    data = build_study({tool["id"] for tool in manifest()["tools"]})
+    available = {tool["id"] for tool in manifest()["tools"]}
+    if archives is not None:
+        # Web release archives and the embedded ZIP use the same QR demonstrations.
+        available.update({"stego.qr", "stego.video"})
+    data = build_study(available)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     if archives is not None:

@@ -1,5 +1,7 @@
 """按用户提供的五页目录整理的主题、页码和离线学习入口。"""
 
+from .section_tools import assignments
+
 CHAPTERS = ["CTF 入门", "安全杂项", "隐写术", "密码学基础", "Web 安全", "软件逆向工程", "PWN 入门", "PWN 进阶", "工业控制系统安全"]
 
 
@@ -57,12 +59,12 @@ TOPICS = [
     topic("3.0", 161, "密码学简介", "编码规定怎样表示字节，加密需要密钥，哈希得到摘要。先判断手里的内容属于哪一种。",
           "encoding.magic hash.identify modern.xor", "bytes bit-space hash"),
     topic("3.1", 161, "古典密码", "字母频率相同但位置变化时先看栅栏。字母整体平移时先看凯撒。换位与替换都可能产生多条可读结果，保留所有候选并核对完整句子。",
-          "classical.railfence classical.caesar classical.rot classical.rotset classical.atbash classical.pigpen classical.bacon classical.substitution classical.frequency classical.affine classical.vigenere classical.hill classical.playfair classical.polybius classical.keyboard",
-          "fence-lines fence-zigzag caesar-all rot-visible rot-combined pigpen-grid bacon-pairs affine-all period-ioc caesar-shift vigenere-key",
+          "classical.known_plain classical.railfence classical.caesar classical.rot classical.rotset classical.atbash classical.pigpen classical.bacon classical.substitution classical.frequency classical.affine classical.vigenere classical.hill classical.playfair classical.polybius classical.keyboard",
+          "kpa-caesar kpa-vigenere kpa-affine kpa-hill fence-lines fence-zigzag caesar-all rot-visible rot-combined pigpen-grid bacon-pairs affine-all period-ioc caesar-shift vigenere-key",
           "163 栅栏|165 凯撒|166 ROT 位移|169 Atbash|170 猪圈|171 培根|171 简单替换|173 仿射|174 单表代换总结|176 多表代换|177 维吉尼亚|179 希尔"),
     topic("3.2", 184, "对称密码", "单字节异或只有 256 种可能，得分只帮助排序。分组密码要先弄清密钥、工作模式、填充和 IV。读 Feistel 表格时，逐轮对照左右两半。",
-          "modern.xor_single modern.xor modern.rc4 modern.feistel modern.block modern.padding",
-          "xor-single xor-known-steps feistel-demo padding pkcs7-unpad xor",
+          "modern.known_plain modern.xor_single modern.xor modern.rc4 modern.feistel modern.block modern.padding",
+          "kpa-xor kpa-single kpa-repeat xor-single xor-known-steps feistel-demo padding pkcs7-unpad xor",
           "185 基本模型|185 流密码与分组密码|186 XOR|190 RC4|191 Feistel|194 DES|195 AES|196 填充|197 分组模式"),
     topic("3.3", 206, "非对称密码", "使用已给小整数验算模幂、模逆和曲线点。比较参数复用和弱参数的风险，真实系统应使用独立密钥、标准曲线和随机化填充。目录中的攻击主题在这里对应数学基础和防护。",
           "modern.rsalab modern.numtheory modern.rsa_key modern.ecc", "rsa-params gcd-steps extended-gcd crt-pair point-double pow inverse rsa dh-demo pem-der der-tlv",
@@ -90,10 +92,10 @@ TOPICS = [
           "forensics.logs", "line-search", "332 危险函数|333 无参数 RCE", "原理与防护"),
     topic("4.8", 338, "CSRF 与 XSS 防护", "CSRF 关心请求是否来自用户真实意图，XSS 关心输入有没有被当作页面代码。核对会话属性、请求令牌和输出位置对应的转义规则。",
           "web.cookies web.http_inspect encoding.html", "cookie-check html-entities", "338 CSRF|340 CSRF 防御|344 XSS", "原理与防护"),
-    topic("4.9", 347, "SSRF 与出站访问", "服务器按用户输入访问地址时，应限定业务需要的目标、协议和端口。每次解析和重定向都要重新核对，并限制出站网络。",
+    topic("4.9", 344, "SSRF 与出站访问", "服务器按用户输入访问地址时，应限定业务需要的目标、协议和端口。每次解析和重定向都要重新核对，并限制出站网络。",
           "encoding.url", "url-policy", kind="原理与防护"),
-    topic("5.0", 349, "软件逆向工程简介", "从源代码到可执行文件通常要经过编译和链接。文件格式和处理器架构决定了如何阅读它。",
-          "reverse.fileinfo", "elf", "349 定义与目标|349 发展历史"),
+    topic("5.0", 347, "软件逆向工程简介", "从源代码到可执行文件通常要经过编译和链接。文件格式和处理器架构决定了如何阅读它。",
+          "reverse.fileinfo", "elf", "347 软件是怎么生成的|349 软件逆向工程的定义及目标|349 软件逆向工程的发展史"),
     topic("5.1", 350, "逆向学习入口", "先认格式，提取可见字符串，记录每个字符串出现的文件偏移，保留原件摘要。未知文件只做静态阅读。",
           "forensics.filetype forensics.strings", "ascii-offsets", "350 特点|351 资料阅读"),
     topic("5.2", 352, "静态分析", "从 ELF 或 PE 文件头查架构与节表，再核对数据所在区域。某个常数可能属于多种算法，需要结合相邻信息复核。",
@@ -160,6 +162,13 @@ EXAMPLES = {
     "bacon-pairs": ("classical.bacon", {"text": "000100000010011", "symbols": "0 和 1", "both": True}),
     "text-codecs": ("encoding.charsets", {}),
 }
+# The second value selects a registered, tested sample in the corresponding tool.
+KNOWN = {
+    "kpa-xor": ("modern.known_plain", 0), "kpa-single": ("modern.known_plain", 1),
+    "kpa-repeat": ("modern.known_plain", 2), "kpa-caesar": ("classical.known_plain", 0),
+    "kpa-vigenere": ("classical.known_plain", 1), "kpa-affine": ("classical.known_plain", 2),
+    "kpa-hill": ("classical.known_plain", 3),
+}
 RELATED = {
     "feistel-demo": "modern.feistel", "pigpen-grid": "classical.pigpen", "rsa-params": "modern.rsalab",
     "point-double": "modern.ecc", "tls-size": "forensics.tls", "sector": "forensics.offset",
@@ -175,6 +184,8 @@ def build_book(available, scripts):
     named_tools = {key for t in TOPICS for key in t["tools"]}
     named_scripts = {key for t in TOPICS for key in t["scripts"]}
     enum_ids = {s["id"] for s in scripts if s["group"] == "爆破与枚举"}
+    if {s["id"] for s in scripts if s["group"] == "已知明文"} != set(KNOWN):
+        raise ValueError("已知明文专题与代码库不一致")
     if enum_ids != set(EXAMPLES):
         raise ValueError("枚举专题必须包括全部枚举示例")
     # QR and video tools are provided by browser APIs only.
@@ -187,7 +198,19 @@ def build_book(available, scripts):
         key = s["id"]
         if key in EXAMPLES:
             s["tool"], s["demo"] = EXAMPLES[key]
+        elif key in KNOWN:
+            s["tool"], s["knownIndex"] = KNOWN[key]
         elif key in RELATED:
             s["tool"] = RELATED[key]
-    return {"chapters": CHAPTERS,
-            "topics": [dict(t, tools=[k for k in t["tools"] if k in available]) for t in TOPICS]}
+    links = assignments(browser="stego.qr" in available)
+    expected = {row["id"] for topic in TOPICS for row in topic["sections"]}
+    if links.keys() != expected:
+        raise ValueError(f"教材工具对应关系不完整 {sorted(links.keys() ^ expected)}")
+    if missing := {item["tool"] for item in links.values()} - available:
+        raise ValueError(f"下级条目缺少工具 {sorted(missing)}")
+    topics = []
+    for topic in TOPICS:
+        sections = [{**row, **links[row["id"]]} for row in topic["sections"]]
+        tools = dict.fromkeys([k for k in topic["tools"] if k in available] + [row["tool"] for row in sections])
+        topics.append(dict(topic, tools=list(tools), sections=sections))
+    return {"chapters": CHAPTERS, "topics": topics}

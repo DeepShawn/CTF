@@ -8,11 +8,12 @@
 
 1. 打开 [教材目录](https://deepshawn.github.io/CTF/#/book)，按小节号、页码或关键词搜索。226 个小节会分别载入对应的工具、输入与观察提示。
 2. 在 [已知明文演算](https://deepshawn.github.io/CTF/#/book/known) 切换重复假设，观察哪些字节能被推算。进入示例可以查看每一步的算法与变量。
-3. 赛前把单文件保存到本机。断网打开后，先用 Base64 示例确认能看到 Hello。
+3. 打开 [Python 工作台](https://deepshawn.github.io/CTF/#/python)，点「运行」。完成后在终端输入 `message.upper()` 并按回车。用「逐步运行」可以逐行查看变量。工作台支持导入脚本、数据文件和可直接从压缩包加载的纯 Python 通用 wheel 包。
+4. 赛前把单文件保存到本机。断网打开后，先用 Base64 示例确认能看到 Hello。
 
 ## 版本和源码
 
-网页版与单文件共用 [offline](offline/) 中的发布源码，包括 134 个工具、124 段 Python 示例和 30 项 Kali 手册。阅读[离线说明](offline/docs/portable.md)或下载[代码库](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-snippets.zip)与[手册样本](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-Kali-samples.zip)。
+网页版与单文件共用 [offline](offline/) 中的发布源码，包括 135 个工具、124 段 Python 示例和 30 项 Kali 手册。阅读[离线说明](offline/docs/portable.md)或下载[代码库](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-snippets.zip)与[手册样本](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-Kali-samples.zip)。
 
 在仓库根目录使用 Python 3 和 Node.js 构建。首次构建需要联网下载固定版本的打包依赖。
 

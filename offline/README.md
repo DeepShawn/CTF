@@ -1,8 +1,29 @@
 # CTFKit 离线工具包
 
-[下载 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.5/CTFKit.html) · [版本说明与校验值](https://github.com/DeepShawn/CTF/releases/tag/v0.3.5)
+[下载 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.6/CTFKit.html) · [版本说明与校验值](https://github.com/DeepShawn/CTF/releases/tag/v0.3.6)
 
-在桌面浏览器中打开 `CTFKit.html`。文件内嵌 134 个工具、上场前 10 分钟、12 节学习内容、124 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/releases/v0.3.0/docs/platforms.md)
+在桌面浏览器中打开 `CTFKit.html`。文件内嵌 135 个工具、上场前 10 分钟、12 节学习内容、124 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/releases/v0.3.0/docs/platforms.md)
+
+## Python 工作台
+
+进入 [Python 工作台](https://deepshawn.github.io/CTF/#/python)，在顶部点「运行」。第一段脚本会把文字转换成 UTF-8 字节，再编码成 Base64。终端应该显示 `Hello, CTFKit!`、字节数 `14` 和 `SGVsbG8sIENURktpdCE=`。接着在终端输入 `message.upper()` 并按回车，输出为 `'HELLO, CTFKIT!'`。
+
+- **录制步骤**　从「从示例新建」选「循环与变量回放」，点「逐步运行」。高亮行即将执行。点「下一步」观察 `total` 从 0 变为 2、5、10。可拖动进度条或保存当前步骤的 PNG。只记录当前文件的前 240 步，「变量」面板展示运行结束后的值。
+- **输入与参数**　展开「运行设置」。`input()` 每次读取一行，标准输入可提前填好。支持 WebAssembly JSPI 的浏览器也可留空，运行时在终端逐行回答。命令行参数框输入 `"hello world" 42`，脚本中的 `sys.argv[1:]` 是 `['hello world', '42']`。
+- **脚本与终端**　每次运行整个脚本都会新建解释器。终端可继续使用这次的变量、函数与文件。Ctrl 或 ⌘ + Enter 运行脚本，Shift + Enter 发送选区或当前行，Ctrl 或 ⌘ + F 查找替换，Ctrl 或 ⌘ + S 下载脚本。终端中用 Shift + Enter 换行，↑ 和 ↓ 查历史。卡住时点「停止」。
+- **多文件与库**　可导入 UTF-8 的 `.py`、数据文件以及能直接从 ZIP 导入的 Python 3 通用 `-none-any.whl` 包。导入 `helper.py` 后在另一个脚本写 `import helper`，再运行该脚本。内置 CPython 3.14、常用标准库和 ctfkit。依赖需自行带齐。浏览器不提供本机系统命令、桌面窗口和原生扩展安装。
+- **离线保存**　代码库的「在工作台打开」会把当前代码带入新标签。脚本草稿随浏览器保存，重要代码请额外下载。数据、终端与运行结果只在本页保留。再次运行脚本前，先到「文件」下载生成的文件。工作区最多导入 32 个文件，共 16 MB，单个脚本上限 512 KB。只运行自己理解的代码。
+
+下面的脚本把导入的 `data.bin` 前 16 个字节转换为十六进制，写入 `header.txt`。可在「文件」中下载结果。脚本在浏览器的临时目录处理副本。
+
+```python
+from pathlib import Path
+
+raw = Path("data.bin").read_bytes()
+header = raw[:16].hex(" ")
+print(header)
+Path("header.txt").write_text(header, encoding="utf-8")
+```
 
 ## 按教材查找
 
@@ -63,3 +84,5 @@ python3 ctfkit-runner.py --html CTFKit.html
 ## English quick start
 
 Open `CTFKit.html` in a desktop browser. Click **运行 Base64 示例** to decode `SGVsbG8=` into `Hello`. Open **逐步运行** in the AES tool to inspect the current operation and variables, then **保存步骤截图** to export a PNG. The **代码库** page includes an editable Python runner and downloadable examples. **Kali 指南** covers inspection of local files and saved captures. The UI and guides are in Simplified Chinese.
+
+工作台内嵌了已打包的 CodeMirror 编辑器。只有升级编辑器时才需要在 `scripts/editor` 中运行 `npm ci` 和 `npm run build`。本地已有 Playwright 及相应浏览器时，可运行 `node tests/python-desk.cjs` 检查离线工作台。使用环境变量 `BROWSER` 选择 chromium、firefox 或 webkit，`BROWSER_PATH` 可指定本机可执行文件。

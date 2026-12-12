@@ -48,7 +48,7 @@ def build_site(output=OUT):
     with open(sw, "w", encoding="utf-8") as fp:
         fp.write(text)
     open(os.path.join(output, ".nojekyll"), "w").close()
-    n = len(metadata["tools"]) + 2
+    n = len(metadata["tools"]) + 3
     print("已生成 %s（ctfkit %s，%d 个工具）" % (os.path.relpath(output, ROOT), version, n))
 
 

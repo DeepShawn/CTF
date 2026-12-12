@@ -1,0 +1,140 @@
+/* The Python desk shares the page palette. Its editor stays dark in both themes. */
+.py-desk {
+  --line: 1px solid var(--ts-border-subtle);
+  --muted: var(--ts-text-secondary);
+  --desk-size: clamp(420px, 58vh, 720px);
+  --code-panel: #112731;
+  --code-muted: #a6bfcb;
+  --code-border: 1px solid #ffffff1e;
+  font: var(--ts-font-body-sm);
+}
+.py-desk [hidden] { display: none !important; }
+.py-desk :is(button, select, summary) { cursor: pointer; }
+.py-desk svg { width: 17px; height: 17px; flex: none; }
+.py-desk :is(button, textarea, input, select) { color: inherit; font: inherit; }
+.py-desk button:not(.ts-button, .cm-button, [class^=cm-]) {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  padding: .38rem .56rem; font: var(--ts-font-label); white-space: nowrap; border: none;
+  border-radius: var(--ts-radius-sm); background: transparent;
+}
+.py-desk button:not(:disabled, .cm-button):hover { background-color: var(--ts-state-hover); }
+.py-desk button:disabled { opacity: .45; cursor: default; }
+.py-head, .py-intro, .py-actions, .py-top, .py-tools, .py-tabs, .py-editor-foot, .py-views, .py-meta,
+.py-mini, #py-shell, .py-seek, .py-timeout, .py-file { display: flex; align-items: center; }
+.py-head { flex-wrap: wrap; justify-content: space-between; gap: .9rem; margin: .4rem 0 1.2rem; }
+.py-logo { background: #133b43; display: grid; place-items: center; width: 46px; height: 46px;
+  border-radius: 14px; color: #9be9cb; margin-right: .85rem; flex-shrink: 0; }
+.py-logo svg { width: 27px; height: 27px; }
+.py-desk h1 { margin: 0; font-size: 1.7rem; line-height: 1.25; }
+.py-desk p { color: var(--muted); margin: .25rem 0 0; }
+.py-actions { gap: .4rem; flex-wrap: wrap; }
+.py-desk .py-actions button { border: var(--line); background: var(--ts-bg-surface); padding: .6rem .8rem; }
+#py-run { background: var(--ts-accent-solid); color: var(--ts-text-on-solid); padding-inline: 1.1rem; }
+#py-run:hover { filter: brightness(1.1); }
+#py-stop:enabled, #py-name-error { color: var(--ts-danger-text); }
+#py-warn, #py-help { border-radius: var(--ts-radius-sm); padding: .6rem .9rem; margin-block: .5rem; color: var(--ts-danger-text); background: var(--ts-fill-default); }
+.py-grid { display: grid; grid-template-columns: minmax(0,1.42fr) minmax(310px,1fr); gap: 1rem; }
+.py-source, .py-result { border-radius: var(--ts-radius-lg); height: var(--desk-size); overflow: hidden; display: flex;
+  flex-direction: column; min-width: 0; }
+.py-source { background: var(--code-panel); color: #edf7fd; }
+.py-top, .py-tools, .py-meta, .py-mini, .py-editor-foot { padding: .35rem .6rem; }
+.py-top, .py-tools { border-bottom: var(--code-border); }
+.py-top { padding-left: 0; padding-block: 0; background: #193742; }
+.py-tabs { overflow-x: auto; scrollbar-width: thin; position: relative; flex: 1; }
+.py-desk .py-tabs button { font-family: var(--ts-font-mono); font-weight: 500; color: #c3dae0; height: 48px;
+  border-radius: 0; padding-inline: .9rem; border-right: var(--code-border); }
+.py-tabs button[aria-pressed=true] { background: var(--code-panel); color: #a5f0ce; box-shadow: inset 0 3px #87e3c0; }
+.py-desk .py-source button:enabled:hover { background: #ffffff16; }
+.py-tools, .py-editor-foot { color: var(--code-muted); }
+.py-tools select { background: #203c48; color: #d3e7ec; border: none; border-radius: .45rem;
+  padding: .34rem .6rem; width: 9rem; max-width: 34%; min-width: 0; text-overflow: ellipsis; }
+.py-desk .py-tools button, .py-desk .py-editor-foot button { font-size: .8rem; padding: .28rem .45rem; }
+#py-editor { flex: 1; min-height: 0; overflow: hidden; }
+#py-editor .cm-editor { height: 100%; font: 14px/1.75 var(--ts-font-mono); }
+#py-editor .cm-scroller { font-family: inherit; line-height: inherit; }
+#py-editor .cm-content { padding-block: .85rem 2rem; caret-color: #c0ffe5; }
+#py-editor .cm-gutters { padding: 0 .3rem; border: 0; background: #112731; color: #7a9fab; }
+#py-editor .cm-activeLine, #py-editor .cm-activeLineGutter { background-color: #ffffff09; }
+#py-editor .cm-cursor { border-color: #c0ffe5; }
+#py-editor .cm-selectionBackground { background: #315969; }
+#py-editor .py-step-line { background-color: #245446; box-shadow: inset 3px 0 #87e3c0; }
+#py-editor .py-error-line { background-color: #6e353e; box-shadow: inset 3px 0 #ffa1a3; }
+#py-editor .cm-panels, #py-editor .cm-tooltip { color: #f2f8f9; background: #254451; }
+#py-editor .cm-panel input, #py-editor .cm-panel .cm-button { background: #132b36; border: var(--code-border); }
+#py-editor .cm-panel input[type=text] { max-width: 100%; }
+.py-editor-foot { font: var(--ts-font-caption); border-top: var(--code-border); gap: .65rem; }
+#py-saved { flex: 1; }
+.py-result { background: var(--ts-bg-surface); border: var(--line); }
+.py-views { padding-inline: .5rem; border-bottom: var(--line); }
+.py-desk .py-views button { flex: 1; height: 47px; border-radius: 0; color: var(--muted); }
+.py-desk .py-views button[aria-pressed=true] { color: var(--ts-accent-text); box-shadow: inset 0 -3px var(--ts-accent-solid); }
+.py-meta { color: var(--muted); border-bottom: var(--line); justify-content: space-between; font: var(--ts-font-caption); min-height: 41px; gap: .25rem; padding-inline: 1rem; }
+#py-session-status { display: flex; align-items: center; gap: .55rem; overflow-wrap: anywhere; }
+#py-session-status::before { content: ''; flex: none; width: 7px; height: 7px; background: var(--ts-border-strong); border-radius: 50%; }
+#py-session-status[data-state=ok]::before { background: var(--ts-success-text); }
+#py-session-status:is([data-state=busy],[data-state=waiting])::before { background: var(--ts-warning-solid); }
+#py-session-status[data-state=error]::before { background: var(--ts-danger-text); }
+#py-time { font-family: var(--ts-font-mono); white-space: nowrap; }
+.py-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.py-log, .py-scroll { flex: 1; overflow: auto; padding: 1rem; min-height: 0; overflow-wrap: anywhere; }
+.py-scroll { display: block; }
+#py-empty strong { font: var(--ts-font-title-3); }
+#py-empty p { max-width: 26rem; }
+.py-desk pre { margin: 0; font: 14px/1.7 var(--ts-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+#py-output .stderr { color: var(--ts-danger-text); }
+#py-output .stdin, #py-prompt, #py-send, #py-snapshot, #py-import-data { color: var(--ts-accent-text); font-weight: 600; }
+#py-output .note, .py-mini { color: var(--muted); }
+.py-mini { justify-content: end; padding-block: .1rem; }
+.py-desk .py-mini button { font-size: .79rem; }
+#py-shell { gap: .5rem; padding: .7rem; border-top: var(--line); background: var(--ts-fill-default); }
+#py-prompt { font: 600 14px var(--ts-font-mono); }
+#py-command { flex: 1; min-width: 0; background: transparent; font: 14px/1.6 var(--ts-font-mono);
+  border: none; outline: 0; resize: none; padding: .2rem; }
+#py-shell:focus-within { box-shadow: inset 0 2px var(--ts-accent-solid); }
+.py-values { margin: 0; font-family: var(--ts-font-mono); }
+.py-values > div, .py-file { padding: .7rem .5rem; border-bottom: var(--line); }
+.py-values dt { color: var(--ts-accent-text); font-weight: bold; }
+.py-values dd { margin: .2rem 0 0; white-space: pre-wrap; }
+.py-desk small { color: var(--muted); font: var(--ts-font-caption); }
+.py-changed { background: var(--ts-fill-default); border-radius: .5rem; }
+.py-seek { justify-content: space-between; }
+#py-slider { width: 100%; accent-color: var(--ts-accent-solid); margin-block: .65rem; }
+#py-frame small { margin-left: .55rem; }
+#py-frame pre { border-radius: .4rem; background: var(--ts-fill-default); margin-block: .5rem; padding: .5rem; }
+#py-files h3 { font: var(--ts-font-label); margin: 1rem 0 .35rem; }
+.py-file span { flex: 1; min-width: 0; }
+.py-file small { display: block; }
+.py-settings { background: var(--ts-bg-surface); padding: .95rem 1.1rem; border-radius: var(--ts-radius-md);
+  border: var(--line); margin-top: .8rem; }
+.py-settings summary { font: var(--ts-font-label); }
+.py-settings summary span { font: var(--ts-font-caption); margin-left: .6rem; color: var(--muted); }
+.py-settings label { display: block; min-width: 0; }
+.py-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap: 1rem 1.6rem; margin-block: 1rem .5rem; }
+.py-options :is(textarea, input[type=text], select) { font: 14px/1.5 var(--ts-font-mono); padding: .45rem .65rem;
+  border: var(--line); border-radius: var(--ts-radius-sm); background: var(--ts-bg-elevated); }
+.py-options :is(textarea, input[type=text]) { display: block; width: 100%; margin-top: .35rem; resize: vertical; }
+.py-timeout { flex-wrap: wrap; gap: .7rem; margin-top: .75rem; }
+.py-instructions p { margin: .85rem 0 0; line-height: 1.8; }
+.py-instructions b { color: var(--ts-text-primary); }
+@media (max-width: 1100px) and (min-width: 901px), (max-width: 804px) {
+  .py-grid { grid-template-columns: minmax(0,1fr); }
+  .py-source { height: clamp(375px, 54vh, 520px); }
+  .py-result { height: clamp(315px, 43vh, 470px); }
+}
+@media (max-width: 530px) {
+  .py-head { margin-top: 0; margin-bottom: .9rem; gap: .65rem; }
+  .py-logo { display: none; }
+  .py-desk h1 { font-size: 1.4rem; }
+  .py-actions { width: 100%; justify-content: space-between; gap: .2rem; }
+  .py-desk .py-actions button, #py-run { padding: .5rem .45rem; flex: 1; }
+  .py-desk .py-actions button:not(#py-run) svg { display: none; }
+  .py-desk .py-tools button { padding-inline: .33rem; }
+  .py-tools select { width: 31%; padding-inline: .25rem; }
+  .py-tools { padding-inline: .3rem; }
+  #py-cursor { display: none; }
+  .py-desk .py-top button:not([aria-pressed]) { padding-inline: .4rem; }
+  #py-editor .cm-editor { font-size: 13px; }
+  .py-settings { padding: .85rem; }
+  .py-settings summary span { margin-left: .3rem; }
+  #py-command { font-size: 16px; }
+}

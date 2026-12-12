@@ -11,12 +11,13 @@ def export_source(output):
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise ValueError("源码输出目录必须为空")
-    for name in ("apps/web", "apps/android", "apps/desktop", "apps/ios", "content", "examples", "env/setup",
+    for name in ("apps/web", "apps/android", "apps/desktop", "apps/ios", "content", "examples", "env/setup", "scripts/editor",
                  "vendor/TesseraUI/platforms/web/dist", "vendor/TesseraUI/platforms/android/tessera/src/main"):
         shutil.copytree(ROOT / name, output / name, ignore=shutil.ignore_patterns(
             "__pycache__", "*.pyc", "build", ".gradle", ".DS_Store", "local.properties", "node_modules"))
     for name in ("LICENSE", ".gitignore", "docs/portable.md", "docs/platforms.md", "docs/release-v030.md",
-                 "docs/release-v030-preview.md", "tests/test_offline_book.py",
+                 "docs/release-v030-preview.md", "tests/test_offline_book.py", "tests/test_python_session.py",
+                 "tests/python-desk.cjs", ".github/workflows/web-distribution.yml",
                  "env/runner.py", "core/pyproject.toml", ".github/workflows/native-distribution.yml",
                  "vendor/TesseraUI/LICENSE", "scripts/build_portable.py", "scripts/build_web.py",
                  "vendor/TesseraUI/platforms/android/tessera/build.gradle.kts",

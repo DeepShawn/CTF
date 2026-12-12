@@ -2,7 +2,7 @@ name: 网页与离线 HTML 发布
 
 on:
   push:
-    branches: [releases/v0.3.5]
+    branches: [releases/v0.3.6]
 
 permissions:
   contents: write
@@ -28,8 +28,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.3.5 > /dev/null 2>&1; then exit 0; fi
+          if gh release view v0.3.6 > /dev/null 2>&1; then exit 0; fi
           (cd dist && sha256sum CTFKit.html CTFKit-snippets.zip CTFKit-Kali-samples.zip > SHA256SUMS.txt)
-          gh release create v0.3.5 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
-            --title 'CTFKit v0.3.5 · 离线工具包合并发布' --target "$GITHUB_SHA" --latest \
-            --notes '网页版和 HTML 单文件已合并到仓库的 offline 目录。本版同步网页、代码库和手册样本的版本入口。下载 CTFKit.html 即可离线打开，包含 134 个工具、226 个小节入口、124 段 Python 示例和 30 项 Kali 手册。已知明文专题含 7 个演示，支持逐步查看变量和导出截图。SHA256SUMS.txt 可用于核对三个下载文件。[教材目录](https://deepshawn.github.io/CTF/#/book) · [已知明文专题](https://deepshawn.github.io/CTF/#/book/known) · [多端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'
+          gh release create v0.3.6 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
+            --title 'CTFKit v0.3.6 · 离线 Python 工作台' --target "$GITHUB_SHA" --latest \
+            --notes '新增 [Python 工作台](https://deepshawn.github.io/CTF/#/python)，支持多脚本编辑、交互终端、预填或现场输入、命令行参数、变量检查和逐行回放。可以导入数据文件、纯 Python 通用 wheel 包，保存脚本、运行结果和步骤截图。单文件内置 CPython、135 个工具、124 段 Python 示例和 30 项 Kali 手册，断网即可运行。现场输入需要浏览器支持 WebAssembly JSPI。浏览器版不支持本机系统命令和原生扩展安装。[多端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'

@@ -15,3 +15,6 @@ apps/android/local.properties
 apps/android/.idea/
 *.iml
 .kotlin/
+
+# Python editor build only
+/scripts/editor/node_modules/

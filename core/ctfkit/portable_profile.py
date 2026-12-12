@@ -135,19 +135,46 @@ def read_rsa_key(text):
 
 @tool(
     "forensics.zip", "ZIP 结构检查", "forensics", "1.5.0",
-    summary="查看中央目录、条目大小、压缩方法与加密标志",
-    principle="中央目录记录文件名、压缩方式和通用位标记。可把它与本地文件头对照，了解归档结构。",
+    summary="对照中央目录与本地文件头中的加密标志，读取压缩方法、大小和 CRC32",
+    flowchart=["找到中央目录", "按偏移读本地文件头", "对照两处最低位", "记录不一致与校验字段"],
+    principle="""
+    ZIP 中央目录是一张总表。每个条目前还有自己的本地文件头。通用标志的最低位为 1 表示声明加密。
+    如果两边声明不一致，请从原始副本重新核对结构。仅凭这一位无法判断文件能否正常打开。
+
+    点「填入示例」可以检查一个只含 notes.txt 的合成归档。CRC32 是目录中的记录值，
+    这里只读元数据，不解压内容。对照下载完整性请另用文件摘要工具。
+    """,
     inputs=[field("file", "file", "ZIP 文件")],
-    live=False,
+    examples=[{"file": {"$b64": "UEsDBBQAAAAAAAAAIQAWNZYxBgAAAAYAAAAJAAAAbm90ZXMudHh0SGVsbG8KUEsBAhQDFAAAAAAAAAAhABY1ljEGAAAABgAAAAkAAAAAAAAAAAAAAIABAAAAAG5vdGVzLnR4dFBLBQYAAAAAAQABADcAAAAtAAAAAAA=", "name": "notes.zip"}}],
+    keywords=["压缩包", "伪加密", "目录", "crc32", "加密标志"], trace_when={}, live=False,
 )
-def zip_structure(file=b""):
+def zip_structure(file=b"", *, _step=None):
     try:
         with zipfile.ZipFile(io.BytesIO(file)) as archive:
             records = archive.infolist()
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, UnicodeError):
         raise ToolError("ZIP 文件缺少有效的中央目录") from None
-    return table(["名称", "原始长度", "压缩长度", "压缩方法", "位标记"],
-                 [[rec.filename, rec.file_size, rec.compress_size, rec.compress_type, hex(rec.flag_bits)] for rec in records])
+    if len(records) > 5000:
+        raise ToolError("归档超过 5000 项，请选择较小的副本")
+    rows = []
+    if _step:
+        _step("读取总表", "从中央目录取得条目及本地文件头偏移", entries=len(records), size=len(file))
+    for rec in records:
+        off = rec.header_offset
+        header = file[off:off + 30] if off >= 0 else b""
+        central = rec.flag_bits
+        if len(header) != 30 or header[:4] != b"PK\x03\x04":
+            local, note = None, "本地头无效"
+        else:
+            local = int.from_bytes(header[6:8], "little")
+            note = "加密声明不一致" if (central ^ local) & 1 else ("均声明加密" if central & 1 else "均未声明加密")
+        rows.append([rec.filename, note, hex(central), hex(local) if local is not None else "—",
+                     rec.file_size, rec.compress_size, rec.compress_type, f"{rec.CRC:08x}"])
+        if _step and len(rows) <= 12:
+            _step(f"对照条目 {len(rows)}", "比较两份标志的最低位", offset=off, central=central, local=local, note=note)
+    if _step:
+        _step("汇总", "标志只说明声明情况，CRC 是记录值", entries=len(rows), mismatched=sum(row[1] == "加密声明不一致" for row in rows))
+    return table(["名称", "加密声明", "目录标志", "本地标志", "原始长度", "压缩长度", "压缩方法", "CRC32"], rows)
 
 
 @tool(

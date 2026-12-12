@@ -1,4 +1,5 @@
 import { esc, renderMarkdown } from './md.js';
+import {renderBook} from './book-ui.js';
 import { toolHref } from './routes.js';
 import { Python } from './runtime.js';
 import { readStored, writeStored } from './storage.js';
@@ -50,6 +51,7 @@ function renderLearn(root, ctx) {
       <ul>${item.steps.map(step => `<li>${renderMarkdown(step)}</li>`).join('')}</ul>
     </section>`).join('')}</div>
     <div class="study-actions start-actions"><button id="learn-base64" class="${BUTTON} ts-primary">运行 Base64 示例</button>
+      <a class="${BUTTON}" href="#/book">教材目录</a><a class="${BUTTON}" href="#/book/enum">爆破与枚举</a>
       ${links(['forensics.filetype', 'hash.file', 'modern.block'], ctx.tools)}</div>
     <h2 class="ts-title-2 library-heading">按知识点学习</h2>
     <div class="study-cards">${lessons.map(lesson => `<details class="ts-card study-lesson">
@@ -109,10 +111,12 @@ function renderScripts(root, ctx, draft, selectedId) {
         <p id="script-status" class="ts-caption ts-secondary" role="status"></p>
         <div class="ts-code" data-lang="Python"><pre id="script-output" class="script-output"></pre></div>
         <div class="md" id="script-info"></div>
+        <div class="study-actions" id="script-related"></div>
         <details open><summary>原样运行的输出</summary><div class="ts-code"><pre id="script-expected" class="script-output"></pre></div></details>
       </section>
     </div>
     <div class="record-head library-heading"><h2 class="ts-title-2">浏览 ${templates.length} 段代码</h2>
+      <a class="${SMALL_BUTTON}" href="#/book/enum">爆破与枚举</a>
       <button id="script-archive" class="${SMALL_BUTTON}">下载完整代码库 ZIP</button></div>
     ${filters(templates, '搜索片段，例如 SHA-256 或 WAV')}
     <div class="tool-grid catalog-grid">${templates.map(item => `<a href="#/scripts/${esc(item.id)}" class="ts-card ts-pressable ts-state tool-card" data-catalog-group="${esc(item.group)}">
@@ -151,6 +155,9 @@ function renderScripts(root, ctx, draft, selectedId) {
   function showExample() {
     const item = templates.find(entry => entry.id === template.value);
     root.querySelector('#script-info').innerHTML = renderMarkdown(item.summary);
+    const tool = ctx.tools.get(item.tool);
+    root.querySelector('#script-related').innerHTML = (tool ? toolLink(tool) : '') +
+      (item.demo ? `<a class="${SMALL_BUTTON}" href="#/book/enum">爆破与枚举</a>` : '');
     root.querySelector('#script-expected').textContent = item.expected;
   }
   showExample();
@@ -165,7 +172,10 @@ function renderScripts(root, ctx, draft, selectedId) {
   };
   template.addEventListener('change', loadExample);
   root.querySelector('#script-reset').addEventListener('click', loadExample);
-  code.addEventListener('input', () => writeStored('ctfkit:script-draft', code.value));
+  code.addEventListener('input', () => {
+    writeStored('ctfkit:script-template', template.value);
+    writeStored('ctfkit:script-draft', code.value);
+  });
   code.addEventListener('keydown', (event) => {
     if (event.key === 'Tab' && !event.shiftKey) {
       event.preventDefault();
@@ -272,6 +282,7 @@ function renderProfile(root, ctx) {
 
 export function renderStudy(root, section, detail, ctx, draft) {
   switch (section) {
+    case 'book': renderBook(root, ctx, detail); break;
     case 'learn': renderLearn(root, ctx); break;
     case 'scripts': return renderScripts(root, ctx, draft, detail);
     case 'kali':

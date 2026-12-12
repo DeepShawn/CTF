@@ -15,6 +15,7 @@ MODULES = (
     "forensics.files", "forensics.pcap", "forensics.logs", "forensics.documents",
     "stego.image", "stego.text", "stego.audio",
     "web.inspection", "reverse.tools", "ics.tools", "misc.py2check", "misc.flagsearch", "misc.localdata",
+    "crypto.enumeration", "crypto.workshop", "forensics.records", "web.defense",
     "portable_profile",
 )
 

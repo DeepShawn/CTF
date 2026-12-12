@@ -8,7 +8,8 @@ import io
 import zipfile
 from pathlib import Path
 
-from examples.ctfkit_examples import analysis, basics, crypto, encoding, files
+from examples.ctfkit_examples import analysis, basics, crypto, encoding, files, inspection
+from examples.ctfkit_examples import enumerate_data as enum
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -98,6 +99,39 @@ CATALOG = (
     ("csv-json", "记录分析", "将 CSV 的带引号字段转换为 JSON", "表头用作键名。CSV 中引号里的逗号属于同一字段，输出保持它的文本内容。", analysis.csv_to_json, "'name,note\\nalpha,\"a,b\"\\n'"),
     ("http-length", "记录分析", "核对 HTTP 正文的字节长度", "Content-Length 按字节计。一个「海」在 UTF-8 中占三字节，可以与头部声明直接比较。", analysis.http_content_length, "b'HTTP/1.1 200 OK\\r\\nContent-Length: 3\\r\\n\\r\\n' + '海'.encode('utf-8')"),
     ("marker-find", "记录分析", "定位文件里的固定字节标记", "示例在本地字节中找 `CTFKit`。给出偏移和十六进制后，可对照 xxd 的结果。", analysis.marker_find, "b'\\0\\0CTFKit\\0Notes', b'CTFKit'"),
+    ("xor-single", "爆破与枚举", "单字节 XOR 的 256 个候选", "每个字节都异或同一个数。先用已知片段 Hello 找到 0x2a，再将最后一个参数换成空字节串 b'' 查看全部 256 个结果。", enum.single_xor, "bytes.fromhex('62 4f 46 46 45 0a 4c 58 45 47 0a 69 7e 6c 61 43 5e 04'), b'Hello'"),
+    ("caesar-all", "爆破与枚举", "凯撒的全部 26 种左移", "每个元组依次写出左移位数和文字。搜索 Hello 可以看到位移 3，非字母不参与移位。", enum.caesar_rows, "'Khoor!'"),
+    ("affine-all", "爆破与枚举", "枚举 312 组仿射参数", "a 与 26 互素，b 在 0 到 25 之间。按单词 cipher 筛选后核对 a、b 和完整文本。把最后一个参数改成空字符串可以看全部。", enum.affine_rows, "'ihhwvc swfrcp', 'cipher'"),
+    ("fence-lines", "爆破与枚举", "普通栅栏的栏数枚举", "按下标对栏数取余分行。例子在 2 栏读出 HELLO，每个候选使用了同一组字符。", enum.rails, "'HLOEL', False"),
+    ("fence-zigzag", "爆破与枚举", "W 型栅栏的折返路径", "把最后一个参数设为 True，周期变成 2 × (栏数 − 1)。从 3 栏的行号 0、1、2、1、0 读回 HELLO。", enum.rails, "'HOELL', True"),
+    ("rot-visible", "爆破与枚举", "枚举可见 ASCII 位移", "数字和标点也一起移动时，逐个试 0～93。示例在左移 47 位时得到 Hello!。", enum.printable_shifts, "'w6==@P', 'Hello'"),
+    ("rot-combined", "爆破与枚举", "字母与数字的 260 组位移", "外层枚举字母，内层枚举数字。输出先列出两种位移，再给出还原的字符串。把片段改成 Hello 就能观察同分数字。", enum.two_shifts, "'Khoor-47', 'Hello-9'"),
+    ("period-ioc", "爆破与枚举", "维吉尼亚密码的周期统计", "分别按 1～6 列排字母，观察每列的相同字母比例。示例每隔 3 个字母重复，周期 3 和 6 都会得高分，先核对较短的周期。", enum.period_ioc, "'ABCABCABCABCABCABC', 6"),
+    ("byte-bases", "爆破与枚举", "按 2～36 进制解释字节", "每项当成一个完整数字，剔除范围超出 255 的解释。输入 48 和 69，找到 16 进制时的 Hi。", enum.byte_bases, "['48', '69']"),
+    ("bit-offsets", "爆破与枚举", "枚举位流偏移、位序和反色", "先跳过开头的若干位，再按 8 位分组。输出给出偏移、最高位或最低位在前、反色掩码和片段。掩码 0 表示不反色。", enum.bit_alignments, "'1110100100001101001', b'Hi'"),
+    ("rotate-byte", "爆破与枚举", "字节 ROR 的 8 种旋转", "对每个字节独立循环右移。比较数值和字节串，右移 1 位得到 48 69。", enum.rotations, "bytes.fromhex('90 d2')"),
+    ("toy-collision", "爆破与枚举", "玩具哈希的 16 张卡片", "通过卡片编号取余演示碰撞。将参数从 2 改成 4，观察同组卡片数如何从 4 变为 1。固定模型仅用于理解短摘要。", enum.short_hash_groups, "2"),
+    ("png-height", "爆破与枚举", "按 PNG 头部 CRC 枚举原始高度", "先生成 3 × 2 的固定样本头，再枚举高度 1～16，将每次重算的 CRC 与记录值比较。输出显示匹配高度 2。", enum.png_height, ""),
+    ("gray-planes", "爆破与枚举", "逐一读出灰度像素的 8 个位平面", "每个灰度值取同一位，按顺序拼接。位号 0 对应最低位，得到 01001000，即十进制 72。", enum.image_planes, "[80, 81, 80, 80, 81, 80, 80, 80]"),
+    ("pixel-sizes", "爆破与枚举", "枚举像素总数对应的画布宽高", "把 24 分成两整数之积，横版和竖版分别列出。若知道图像近似正方形，优先核对 4 × 6 和 6 × 4。", enum.pixel_sizes, "24"),
+    ("bacon-pairs", "爆破与枚举", "培根密码的两种符号映射", "每 5 位组成一组，分别试原始位和全部取反的位。掩码 0 对应 CAT，超出 26 字母表的位置标为问号。", enum.bacon_symbols, "'000100000010011'"),
+    ("text-codecs", "爆破与枚举", "枚举文字编码并严格解码", "偶数字节可有多种解释。先看原始文件的编码约定，再对照能读回中文的结果。", enum.try_text_codecs, "'海风'.encode('utf-8')"),
+    ("feistel-demo", "密码学", "四轮 Feistel 再逆向验算", "每一轮记录左右两半，最后按相反顺序代入轮密钥。True 表示还原结果与输入完全相同。", inspection.feistel_rounds, "bytes.fromhex('12 34'), [1, 2, 3, 4]"),
+    ("pigpen-grid", "密码学", "生成猪圈密码图形", "按井字格和叉形格读边框。J～R 和 W～Z 的图形右侧加点，用 CAT 和 JAM 比较。", inspection.pigpen, "'CATJAM'"),
+    ("rsa-params", "密码学", "从已给小素数验算 RSA", "先计算 n 和 φ，再用模逆得到 d。输出末两项分别是密文 2790 和还原整数 65。", inspection.rsa_parameters, ""),
+    ("point-double", "密码学", "椭圆曲线倍点与回代", "计算切线斜率和倍点坐标，再代回原曲线。最后一项 True 表示新点仍在同一条曲线上。", inspection.point_double, ""),
+    ("tls-size", "记录分析", "检查 TLS 记录是否截断", "读取类型、版本、声明长度、可用长度和缺少字节数。样本声明 4 字节，实际只提供了 2 字节。", inspection.tls_record, "bytes.fromhex('17 03 03 00 04 aa bb')"),
+    ("sector", "文件", "计算扇区号和扇区内偏移", "0x401 等于十进制 1025。每个扇区有 512 字节，结果是 2 号扇区内偏移 1，末项还原原始偏移。", inspection.sector_position, "0x401, 512"),
+    ("zip-flags", "文件", "对照 ZIP 两处加密标志", "只读取一个内存生成的 ZIP 元数据。结果为文件名、中央目录最低位和本地文件头最低位，两个 0 表示均未声明加密。", inspection.zip_headers, "sample"),
+    ("login-window", "防护与核对", "登录失败事件的滑动窗口", "已脱敏的记录按秒排列，向前看 60 秒。第 60 秒处不再包含第 0 秒，牢记窗口的左边界。", inspection.failure_window, "[0, 15, 28, 60, 92], 60"),
+    ("cookie-check", "防护与核对", "核对会话 Cookie 缺少的属性", "属性名不区分大小写。示例只检查三个常用属性是否出现，输出缺少的 HttpOnly。", inspection.cookie_attributes, "'session=x; Secure; SameSite=Lax'"),
+    ("bounds", "防护与核对", "先用除法核对可用容量", "8 个元素，每个 4 字节，另预留 1 字节。容量为 32 时检查失败，将最后一个参数改为 33 后通过。", inspection.safe_size, "8, 4, 1, 32"),
+    ("object-lifetime", "防护与核对", "核对内存对象的创建与释放记录", "用集合记住仍然有效的对象。第 3 行再次释放 A，需要复查。结尾还留有 B，需确认所有者。", inspection.lifecycle, "[('new', 'A'), ('free', 'A'), ('free', 'A'), ('new', 'B')]"),
+    ("rtu-check", "记录分析", "校验 Modbus RTU 记录", "对存档串行帧按字节核对 CRC，最后两个字节按小端读入。True 说明这条样本通过校验。", inspection.rtu_check, "bytes.fromhex('01 03 02 00 2a 39 9b')"),
+    ("query-counts", "防护与核对", "审计重复查询参数的名称", "保留空值，让出现两次的 tag 和空的 page 都参与统计。输出只记录名称与次数。", inspection.parameters_seen, "'tag=A&tag=B&page='"),
+    ("url-policy", "防护与核对", "离线检查固定站点 URL 规则", "只比较协议、主机和端口，不访问网页。这个示例适用于固定的文档入口，真实服务还需要限制出站访问及重定向。", inspection.url_policy, "'https://docs.example.test/guide'"),
+    ("login-counts", "防护与核对", "按代号统计登录结果", "用匿名代号记录成功和失败次数，标出需要进一步核对的账号。日志中不保存口令。", inspection.login_distribution, "[('U1', 'FAIL'), ('U2', 'OK'), ('U1', 'FAIL')]"),
+    ("bit-space", "密码学", "比较位数与可能值数量", "每多一位，组合数翻倍。单字节有 8 位，所以一共 256 个不同取值。", inspection.size_space, "8"),
 )
 
 ZIP_SAMPLE = """sample = io.BytesIO()
@@ -116,6 +150,7 @@ SETUP = {
     "file-lines": TEXT_SAMPLE,
     "zip": ZIP_SAMPLE,
     "zip-crc": ZIP_SAMPLE,
+    "zip-flags": ZIP_SAMPLE,
     "wave": """sample = io.BytesIO()
 with wave.open(sample, 'wb') as target:
     target.setparams((1, 2, 8000, 0, 'NONE', 'not compressed'))
@@ -139,7 +174,7 @@ sample = header + record + b'demo'""",
 
 def imports_by_module():
     result = {}
-    for module in (analysis, basics, crypto, encoding, files):
+    for module in (analysis, basics, crypto, encoding, files, enum, inspection):
         source = inspect.getsource(module)
         statements = {}
         for node in ast.parse(source).body:
@@ -156,6 +191,8 @@ def build_scripts():
     for key, group, title, description, function, args in CATALOG:
         setup = SETUP.get(key, "")
         example = f"{setup}\nprint({function.__name__}({args}))".strip()
+        if setup == TEXT_SAMPLE:
+            example += "\nfolder.cleanup()"
         definition = inspect.getsource(function).strip()
         referenced = {node.id for node in ast.walk(ast.parse(definition + "\n" + example)) if isinstance(node, ast.Name)}
         before = "\n".join(source for names, source in imports[function.__module__].items() if names & referenced)
@@ -170,7 +207,7 @@ def build_scripts():
     return scripts
 
 
-def script_archive(scripts):
+def script_archive(scripts, book=None):
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w") as archive:
         def write(name, data):
@@ -182,9 +219,19 @@ def script_archive(scripts):
             write(f"snippets/{script['id']}.py", script["code"])
             write(f"outputs/{script['id']}.txt", script["expected"] + "\n")
         write("LICENSE", (ROOT / "LICENSE").read_bytes())
+        if book:
+            by_id = {item["id"]: item["title"] for item in scripts}
+            lines = ["# 按教材查找示例", "", "按小节号或起始页查找。示例在 snippets 目录，对照输出在 outputs 目录。"]
+            for topic in book["topics"]:
+                lines.extend(["", f"## {topic['id']} {topic['title']} · 第 {topic['page']} 页", "", topic["note"], ""])
+                for section in topic["sections"]:
+                    lines.append(f"- {section['id']} {section['title']} · 第 {section['page']} 页")
+                for key in topic["scripts"]:
+                    lines.append(f"- [{by_id[key]}](snippets/{key}.py) · [输出](outputs/{key}.txt)")
+            write("教材索引.md", "\n".join(lines) + "\n")
         index = "\n".join(f"| {item['group']} | {item['title']} | `snippets/{item['id']}.py` |" for item in scripts)
         write("README.md", "# CTFKit 示例代码\n\n在解压目录运行 `python3 snippets/base64.py`。"
               "每个样例自带输入，对照 `outputs` 下的同名文本即可复核结果。"
-              "可从 `ctfkit_examples` 导入函数。所有示例使用 Python 3 标准库。\n\n"
+              "可从 `ctfkit_examples` 导入函数。所有示例使用 Python 3 标准库。按章节查找可打开「教材索引.md」。\n\n"
               "| 分类 | 示例 | 文件 |\n| --- | --- | --- |\n" + index + "\n")
     return base64.b64encode(stream.getvalue()).decode("ascii")

@@ -2,7 +2,7 @@ name: 网页与离线 HTML 发布
 
 on:
   push:
-    branches: [releases/v0.3.2]
+    branches: [releases/v0.3.3]
 
 permissions:
   contents: write
@@ -18,6 +18,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: 验证离线目录、算法和样例
+        run: python3 -m unittest discover -s tests -v
       - name: 生成离线 HTML、代码库与手册样本
         run: |
           python3 scripts/build_portable.py
@@ -26,8 +28,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.3.2 > /dev/null 2>&1; then exit 0; fi
+          if gh release view v0.3.3 > /dev/null 2>&1; then exit 0; fi
           (cd dist && sha256sum CTFKit.html CTFKit-snippets.zip CTFKit-Kali-samples.zip > SHA256SUMS.txt)
-          gh release create v0.3.2 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
-            --title 'CTFKit v0.3.2 · 离线手册与代码库' --target "$GITHUB_SHA" --latest=false \
-            --notes '单文件 HTML 内置 30 项 Kali Linux 手册、21 个示例包文件和 84 段可运行的 Python 示例。手册包含命令、参数、示例输出与排错，并链接到本页里的相关代码。Release 同时提供独立的代码库 ZIP 与手册样本 ZIP。[在线工具包](https://deepshawn.github.io/CTF/) · [多端工具包](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'
+          gh release create v0.3.3 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
+            --title 'CTFKit v0.3.3 · 教材目录与离线枚举' --target "$GITHUB_SHA" --latest \
+            --notes '网页版和离线 HTML 已更新。按第 0～8 章的 57 节和 225 个下级条目查找 101 个工具、117 段 Python 代码和 30 项离线手册。17 个枚举演示支持逐步运行和保存截图。新增仿射完整候选、字符编码与位流枚举、猪圈图形输入、Feistel、RSA 小整数验算等。口令与归档风险提供日志分析和结构核对，哈希碰撞使用固定卡片教学模型。代码 ZIP 内附教材索引。[教材目录](https://deepshawn.github.io/CTF/#/book) · [爆破与枚举](https://deepshawn.github.io/CTF/#/book/enum) · [多端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'

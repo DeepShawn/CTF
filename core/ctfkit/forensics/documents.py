@@ -65,7 +65,7 @@ def pdf_info(data):
 
 
 @tool(
-    "forensics.documents", "文档属性检查", "forensics", "1.4.4",
+    "forensics.documents", "文档属性检查", "forensics", "2.4",
     summary="读取 Office OpenXML 属性、Word 隐藏标志、嵌入对象与 PDF 头部",
     flowchart=["读取容器签名", "定位属性与结构数据", "检查隐藏或嵌入标记", "按结构列出结果"],
     principle="""DOCX、XLSX 和 PPTX 使用 ZIP 容器。公共属性通常位于 docProps/core.xml。Word 中的直接隐藏标志位于段落或文本运行的属性。

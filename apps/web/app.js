@@ -105,7 +105,7 @@ function renderSidebar(q = '') {
 // ------------------------------------------------------------------ 首页
 
 function toolCard(t) {
-  return `<a class="ts-card ts-pressable ts-state tool-card" href="${toolHref(t.id)}">
+  return `<a class="ts-card ts-pressable ts-state tool-card" data-tool="${esc(t.id)}" href="${toolHref(t.id)}">
     <span class="tool-card-head"><span class="ts-title-3">${esc(t.title)}</span>${t.chapter ? `<span class="ts-tag">${esc(t.chapter)}</span>` : ''}</span>
     <span class="ts-body-sm ts-secondary">${esc(t.summary)}</span></a>`;
 }
@@ -130,10 +130,11 @@ function renderHome() {
           <button class="ts-button ts-pressable ts-state hero-demo" id="home-demo">运行 Base64 示例</button></div>
         <div class="hero-counts"><span><strong>${manifest.tools.length}</strong> 个工具</span><span><strong>${study.scripts.length}</strong> 段代码</span><span><strong>${study.guides.length}</strong> 项 Kali 指南</span></div>
       </div>
-      <aside class="hero-shortcuts" aria-label="按手里的内容开始">
-        <h2>我手里有</h2>
+      <aside class="hero-shortcuts" aria-label="快速开始">
+        <h2>快速开始</h2>
         <a href="#/tool/encoding.magic"><span><strong>一段文字</strong><small>检查 Base64、十六进制等常见表示</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/forensics.filetype"><span><strong>一个文件</strong><small>读文件签名，确认文件格式</small></span><span aria-hidden="true">→</span></a>
+        <a href="#/book/enum"><span><strong>爆破与枚举</strong><small>从 XOR、古典密码到图像位流</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/modern.block"><span><strong>密文与密钥</strong><small>看 AES 当前轮、变量值和输出</small></span><span aria-hidden="true">→</span></a>
       </aside>
     </section>
@@ -165,7 +166,7 @@ function renderHome() {
     for (const sec of view.querySelectorAll('.cat')) {
       let n = 0;
       sec.querySelectorAll('.tool-card').forEach((card) => {
-        const t = toolsById.get(card.getAttribute('href').slice(7));
+        const t = toolsById.get(card.dataset.tool);
         const show = toolMatches(t, q);
         card.hidden = !show;
         n += show;
@@ -301,6 +302,59 @@ function outputHtml(o) {
   return `<pre>${esc(JSON.stringify(o))}</pre>`;
 }
 
+function mountTableFilters(container) {
+  for (const wrap of container.querySelectorAll('.output-table')) {
+    const rows = [...wrap.querySelectorAll('tbody tr')];
+    if (rows.length < 8) continue;
+    const count = wrap.nextElementSibling;
+    const filter = document.createElement('div');
+    filter.className = 'ts-input ts-sm result-filter';
+    filter.innerHTML = '<input type="search" placeholder="筛选本表，例如 Hello 或 0x2a" aria-label="筛选结果表">';
+    const input = filter.querySelector('input');
+    const values = rows.map(row => [...row.cells].map(cell => cell.textContent.toLowerCase()).join('\t'));
+    input.addEventListener('input', () => {
+      const query = input.value.toLowerCase();
+      let visible = 0;
+      rows.forEach((row, i) => {
+        row.hidden = !values[i].includes(query);
+        if (!row.hidden) visible++;
+      });
+      wrap.scrollTop = 0;
+      count.textContent = query ? `显示 ${visible} / ${rows.length} 行，复制结果会保留全部行` : `共 ${rows.length} 行`;
+    });
+    wrap.before(filter);
+  }
+}
+
+function mountPigpen(form, tool) {
+  const panel = document.createElement('div');
+  panel.className = 'pigpen-pad';
+  const input = form.querySelector('textarea');
+  const symbols = tool.options.find(option => option.id === 'mode').choices;
+  const alphabet = tool.inputs[0].symbols;
+  for (const symbol of [...alphabet, '/', '退格']) {
+    const key = document.createElement('button');
+    key.type = 'button';
+    key.className = 'ts-button ts-sm ts-pressable ts-state';
+    key.textContent = symbol;
+    key.onclick = () => {
+      const mode = form.querySelector('[data-field="mode"] input:checked');
+      if (mode.value !== symbols[1]) {
+        if (input.value.trim()) {
+          Tessera.toast('请先清空字母，或切换到「图形转字母」', {type: 'info'});
+          return;
+        }
+        writeParams(form, {mode: symbols[1]});
+      }
+      if (symbol === '退格') input.value = input.value.trimEnd().replace(/.·?$/u, '').trimEnd();
+      else input.value = (input.value.trimEnd() + ' ' + symbol).trim();
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    };
+    panel.append(key);
+  }
+  form.querySelector('.options').after(panel);
+}
+
 function outputText(o) {
   if (o.type === 'text' || o.type === 'code') return o.value;
   if (o.type === 'fields') return o.items.map(([k, v]) => `${k}: ${v}`).join('\n');
@@ -378,6 +432,9 @@ function renderTool(id) {
   }
   const prefix = 'f-' + t.id.replace(/\W/g, '-');
   const cat = manifest.categories[t.category];
+  const related = study.scripts.filter(script => script.tool === t.id);
+  const chapter = t.chapter.split('～')[0].split('.').slice(0, 2).join('.');
+  const topic = study.book.topics.find(item => item.id === chapter);
   view.innerHTML = `
     <section class="tool-head">
       <div class="ts-breadcrumb-lite ts-caption ts-secondary"><a class="ts-link" href="#/">工具</a> / ${esc(cat.title)}</div>
@@ -389,6 +446,11 @@ function renderTool(id) {
         <span class="ts-tag ts-pigment-lapis">Python</span>
       </div>
       <p class="ts-body ts-secondary">${esc(t.summary)}</p>
+      <div class="tool-related">
+        ${topic ? `<a class="ts-link" href="#/book/${chapter}">教材 ${chapter} · ${esc(topic.title)}</a>` : ''}
+        ${related.map(item => `<a class="ts-link" href="#/scripts/${item.id}">代码 · ${esc(item.title)}</a>`).join('')}
+        ${related.some(item => item.demo) ? '<a class="ts-link" href="#/book/enum">爆破与枚举</a>' : ''}
+      </div>
     </section>
     <div class="tool-layout">
       <section class="ts-card tool-form" id="tool-form">
@@ -399,7 +461,7 @@ function renderTool(id) {
           ${t.examples.length ? `<button class="ts-button ts-pressable ts-state" id="example"><i data-icon="lightbulb"></i>填入示例</button>` : ''}
           <button class="ts-button ts-text ts-pressable ts-state" id="clear">清空</button>
         </div>
-        ${t.live ? '<p class="ts-caption ts-secondary">输入后自动计算</p>' : '<p class="ts-caption ts-secondary">此工具计算量较大，点击“运行”开始</p>'}
+        ${t.live ? '<p class="ts-caption ts-secondary">输入后自动计算</p>' : '<p class="ts-caption ts-secondary">填好参数后点击「运行」，也可以按 Ctrl / ⌘ + Enter</p>'}
       </section>
       <section class="ts-card tool-output" aria-live="polite">
         <div class="output-head"><span class="ts-title-3">结果</span><span class="ts-spacer"></span>
@@ -428,6 +490,7 @@ function renderTool(id) {
   Tessera.init(view);
 
   const form = $('#tool-form');
+  if (id === 'classical.pigpen') mountPigpen(form, t);
   const tracePanel = $('#p-trace');
   if (tracePanel) {
     mountTrace(tracePanel, t, () => readParams(form, true), async (params) => {
@@ -484,7 +547,7 @@ function renderTool(id) {
     copyBtn.disabled = true;
     passBtn.disabled = true;
     const slow = setTimeout(() => {
-      if (ticket !== running) return;
+      if (ticket !== running || !form.isConnected) return;
       out.innerHTML = `<div class="running"><div class="ts-progress" data-indeterminate></div><p class="ts-body-sm">正在计算…</p>
         <button class="ts-button ts-sm ts-danger ts-pressable ts-state" id="stop">停止</button></div>`;
       Tessera.init(out);
@@ -505,6 +568,7 @@ function renderTool(id) {
     if (r.ok) {
       lastOutput = r.output;
       out.innerHTML = outputHtml(r.output);
+      mountTableFilters(out);
       copyBtn.disabled = false;
       passBtn.disabled = !canChain(t) || !transferable(r.output);
       recordTool(t.id);
@@ -565,7 +629,19 @@ function renderTool(id) {
   $('#run').addEventListener('click', run);
   form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); } });
   $('#clear').addEventListener('click', () => {
-    form.querySelectorAll('textarea').forEach((el) => { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    ++running;
+    clearTimeout(timer);
+    clearAudio();
+    lastOutput = null;
+    copyBtn.disabled = passBtn.disabled = true;
+    for (const fld of t.inputs) {
+      const el = form.querySelector(`[data-field="${fld.id}"]`);
+      if (fld.type === 'file') {
+        fileData.delete(el);
+        el.querySelector('.file-name').textContent = '尚未选择文件';
+      } else if (['text', 'string'].includes(fld.type)) el.value = '';
+    }
+    out.innerHTML = '<div class="ts-empty compact"><p class="ts-empty-text">输入已清空</p></div>';
     form.querySelector('textarea, input')?.focus();
   });
   let exIndex = 0;
@@ -649,7 +725,7 @@ function route() {
     }
   }
   const [, section, detail] = location.hash.split('/');
-  const tabs = {learn: '学习', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
+  const tabs = {learn: '学习', book: detail === 'enum' ? '爆破与枚举' : '教材目录', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
   const active = !id && Object.hasOwn(tabs, section) ? section : 'tools';
   document.querySelectorAll('[data-section]').forEach(link => {
     if (link.dataset.section === active) link.setAttribute('aria-current', 'page');

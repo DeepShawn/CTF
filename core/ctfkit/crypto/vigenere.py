@@ -73,11 +73,15 @@ def kasiski(letters, min_len=3):
     return dists
 
 
-def crack(text, max_len=20):
+def crack(text, max_len=20, *, step=None):
     letters = "".join(c for c in text.lower() if c in LOWER)
     if len(letters) < 30:
         raise ToolError("密文至少需要 30 个字母才能统计；当前只有 %d 个" % len(letters))
+    if len(text) > 16384:
+        raise ToolError("统计请截取不超过 16384 个字符")
     kas = kasiski(letters)
+    if step:
+        step("检查重复片段", "对相同三字母片段的间距统计小因数", letters=len(letters), factors=kas.most_common(5))
     results = []
     for L in range(1, min(max_len, len(letters) // 4) + 1):
         cols = [letters[i::L] for i in range(L)]
@@ -85,6 +89,9 @@ def crack(text, max_len=20):
         key = "".join(LOWER[best_shift(c)] for c in cols)
         plain = vigenere(text, key, decrypt=True)
         results.append([L, round(ioc, 4), kas.get(L, 0), key, english_score(plain), plain[:200]])
+        if step:
+            step(f"按长度 {L} 分列", "按列尝试 26 种位移，选与英文频率偏差最小的位移",
+                 length=L, first_column=cols[0], mean_ioc=round(ioc, 4), key=key, preview=plain[:80])
     # 英文的重合指数约 0.066，随机文本约 0.038。重合指数明显偏高（> 0.055）的长度中，
     # 最短的那个最可能正确（它的倍数也会偏高）；其余按重合指数从高到低排在后面
     results.sort(key=lambda r: (0, r[0]) if r[1] > 0.055 else (1, -r[1]))
@@ -93,7 +100,7 @@ def crack(text, max_len=20):
 
 @tool(
     "classical.vigenere", "维吉尼亚密码", "classical", "3.1.10",
-    trace_when={"mode": ["加密", "解密"]},
+    trace_when={},
     summary="多表代换；支持无密钥破解（重合指数 + 频率分析）",
     flowchart=["输入已知密钥", "循环对齐密钥与英文字母", "逐字母做模 26 加减", "恢复原有大小写与标点"],
     principle="""
@@ -120,7 +127,7 @@ def crack(text, max_len=20):
                    visible_when={"mode": ["加密", "解密"]})],
     examples=[{"text": "ppyq{zgqilovc}", "mode": "解密", "key": "key"},
               {"text": "Kk upl hjv ztlh qw rxfsu, zr ltg vyc lhfuk mu mwovq, xm kcj rwx oiv mu pwuumb, bh yrq ias cxc dy tqfjxlvpvqh, bh yrq ias ggmra ch scabsh, zr ltg vyc ticey mu bbeicsnzkkw, xm kcj rwx ggrqdg ch cgvah, kk upl hjv qttgqe mu wotbltlg. Vyc ueoi zq uksslccvm ceyargkj udkyu.", "mode": "无密钥破解"}],
-    keywords=["vigenere", "维吉尼亚", "多表", "beaufort", "博福特"],
+    keywords=["vigenere", "维吉尼亚", "多表", "爆破", "枚举", "密钥长度", "beaufort", "博福特"],
     live=True,
 )
 def vigenere_tool(text, mode="解密", key="key", variant="维吉尼亚", *, _step=None):
@@ -128,5 +135,7 @@ def vigenere_tool(text, mode="解密", key="key", variant="维吉尼亚", *, _st
         return vigenere(text, key, False, variant, step=_step)
     if mode == "解密":
         return vigenere(text, key, True, variant, step=_step)
-    rows = crack(text)
-    return table(["密钥长度", "重合指数", "Kasiski 计数", "推测密钥", "得分", "解密结果（前 200 字）"], rows[:10])
+    rows = crack(text, step=_step)
+    if _step:
+        _step("比较周期", "优先查看重合指数大于 0.055 的较短周期，重新代入密钥验算", tried=len(rows), first=rows[0][:5])
+    return table(["密钥长度", "重合指数", "Kasiski 计数", "推测密钥", "得分", "解密结果（前 200 字）"], rows)

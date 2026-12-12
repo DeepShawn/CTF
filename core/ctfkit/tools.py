@@ -27,3 +27,7 @@ from .misc import flagsearch as misc_flagsearch
 from .misc import localdata as misc_localdata
 from . import portable_profile
 from .pwn import tools as pwn_tools
+from .crypto import enumeration as crypto_enumeration
+from .crypto import workshop as crypto_workshop
+from .forensics import records as forensics_records
+from .web import defense as web_defense

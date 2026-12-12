@@ -43,6 +43,8 @@ def brute_png_size(ihdr_body, crc, max_side=4096):
 
 @tool(
     "stego.png", "PNG 结构与宽高修复", "stego", "2.1.1",
+    trace_when={},
+    flowchart=["读取 PNG 数据块", "对照首块的 CRC", "核对尺寸候选", "预览与保存副本"],
     summary="列出全部数据块、校验 CRC、找出文件尾多余数据；宽高被改时自动爆破并修复",
     principle="""
     PNG 由 8 字节文件头和一串数据块（chunk）组成，每块是“长度 + 类型 + 数据 + CRC”：
@@ -64,12 +66,15 @@ def brute_png_size(ihdr_body, crc, max_side=4096):
     """,
     inputs=[file_input("PNG 图片")],
     options=[field("fix", "switch", "宽高不对时生成修复后的文件", default=True)],
-    keywords=["png", "crc", "宽高", "ihdr", "idat", "chunk"],
+    examples=[{"file": {"$b64": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAIAAAASFvFNAAAAFUlEQVR42mNwq4hoqggAkgwQCkgCAEawByFx83DMAAAAAElFTkSuQmCC", "name": "height.png"}}],
+    keywords=["爆破", "枚举", "png", "crc", "宽高", "ihdr", "idat", "chunk"],
     live=False,
 )
-def png_tool(file=b"", fix=True):
+def png_tool(file=b"", fix=True, *, _step=None):
     _need(file, "PNG 图片")
     chunks, end = png_chunks(file)
+    if _step:
+        _step("读取块", "逐块读取长度、类型、内容和 CRC", count=len(chunks), size=len(file))
     rows, out = [], []
     texts = []
     ihdr_fix = None
@@ -78,7 +83,10 @@ def png_tool(file=b"", fix=True):
         if ctype == "IHDR":
             w, h, depth, ct, _, _, il = struct.unpack(">IIBBBBB", body[:13])
             note = "%d × %d，位深 %d，颜色类型 %d%s" % (w, h, depth, ct, "，隔行" if il else "")
-            if crc != real:
+            if _step:
+                _step("检查 IHDR", "CRC32 覆盖块类型与块内容，宽高按大端读取",
+                      width=w, height=h, recorded=crc, calculated=real)
+            if crc is not None and crc != real:
                 note += "；CRC 不符，宽高可能被改过"
                 ihdr_fix = (off, body, crc)
         elif ctype in ("tEXt", "zTXt", "iTXt"):
@@ -110,6 +118,9 @@ def png_tool(file=b"", fix=True):
     if ihdr_fix:
         off, body, crc = ihdr_fix
         r = brute_png_size(body, crc)
+        if _step:
+            _step("枚举尺寸", "先固定宽度枚举高度，再尝试宽度及宽高组合，核对首块 CRC",
+                  first_width=int.from_bytes(body[:4], "big"), recorded=crc, match=r)
         if r:
             summary.append(["原始宽高（按 CRC 爆破）", "%d × %d" % r])
             if fix:
@@ -126,6 +137,9 @@ def png_tool(file=b"", fix=True):
         summary += [[k, v] for k, v in info.items()]
     except ToolError as e:
         summary.append(["像素解码", str(e)])
+    if _step:
+        _step("复核结果", "保留原件，检查符合 CRC 的候选图像内容", chunks=len(chunks), trailing=len(file) - end,
+              repaired=any(o["type"] == "file" and o["name"] == "fixed.png" for o in out))
     return [fields(summary)] + out
 
 
@@ -136,7 +150,8 @@ CHANNEL_IDX = {"R": 0, "G": 1, "B": 2, "A": 3}
 
 @tool(
     "stego.bitplane", "通道与位平面", "stego", "2.1.4",
-    summary="单独查看每个颜色通道的每一位（类似 Stegsolve），找出 LSB 隐写的痕迹",
+    trace_when={},
+    summary="按颜色通道查看单个位平面或一次对比全部八位",
     flowchart=["读取图像像素", "选择颜色通道和位号", "提取每个像素的指定位", "按原像素顺序绘制位平面"],
     principle="""
     每个像素有 R、G、B（可能还有 A）四个通道，每个通道是 0～255 的 8 位数。
@@ -153,21 +168,34 @@ CHANNEL_IDX = {"R": 0, "G": 1, "B": 2, "A": 3}
     """,
     inputs=[file_input()],
     options=[field("channel", "segmented", "通道", default="R", choices=["R", "G", "B", "A", "RGB 合成"]),
-             field("bit", "number", "位（0 为最低位）", default=0, min=0, max=7)],
-    keywords=["stegsolve", "位平面", "bit plane", "通道", "lsb"],
+             field("all_bits", "switch", "一次查看全部 8 位", default=False),
+             field("bit", "number", "位（0 为最低位）", default=0, min=0, max=7, visible_when={"all_bits": False})],
+    examples=[{"file": {"$b64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAABCAIAAABsYngUAAAAFElEQVR42mMICAgIDAwMAAM4AwgAXjYHhzztqGcAAAAASUVORK5CYII=", "name": "grays.png"}}],
+    keywords=["枚举", "stegsolve", "位平面", "bit plane", "通道", "lsb"],
     live=False,
 )
-def bitplane_tool(file=b"", channel="R", bit=0):
+def bitplane_tool(file=b"", channel="R", bit=0, all_bits=False, *, _step=None):
     img = open_image(file)
-    b = int(bit)
-    if channel == "RGB 合成":
-        px = [tuple(255 if (p[c] >> b) & 1 else 0 for c in range(3)) + (255,) for p in img.pixels]
-    else:
-        c = CHANNEL_IDX[channel]
-        px = [(255,) * 3 + (255,) if (p[c] >> b) & 1 else (0, 0, 0, 255) for p in img.pixels]
-    ones = sum(1 for p in px if p[0] or p[1] or p[2])
-    return [image(encode_png(img.width, img.height, px, "RGB"), "image/png", "%s 通道第 %d 位" % (channel, b)),
-            fields([["尺寸", "%d × %d" % (img.width, img.height)], ["该位为 1 的像素比例", "%.1f%%" % (100.0 * ones / len(px))]])]
+    if all_bits and len(img.pixels) > 1_000_000:
+        raise ToolError("一次对比八位请使用不超过 100 万像素的图片，或关闭该选项单独查看")
+    if _step:
+        _step("选定通道", "每个颜色通道有 8 位", channel=channel, width=img.width, height=img.height)
+    output = []
+    for b in range(8) if all_bits else (bit,):
+        if channel == "RGB 合成":
+            px = [tuple(255 if (p[c] >> b) & 1 else 0 for c in range(3)) for p in img.pixels]
+        else:
+            c = CHANNEL_IDX[channel]
+            px = [(255, 255, 255) if (p[c] >> b) & 1 else (0, 0, 0) for p in img.pixels]
+        ones = sum(1 for pixel in px if any(pixel))
+        preview = "".join("1" if any(pixel) else "0" for pixel in px[:32])
+        if _step:
+            _step(f"第 {b} 位", "单通道取 (值 >> 位号) & 1。RGB 合成按任一通道为 1 计数",
+                  bit=b, preview=preview, ones=ones, total=len(px))
+        output.extend([image(encode_png(img.width, img.height, px, "RGB"), "image/png", "%s 通道第 %d 位" % (channel, b)),
+                       fields([["尺寸", "%d × %d" % (img.width, img.height)], ["开头位流（最多 32 位）", preview],
+                               ["非黑像素比例", "%.1f%%" % (100.0 * ones / len(px))]])])
+    return output
 
 
 # ---------------------------------------------------------------- LSB 提取
@@ -223,7 +251,7 @@ def bits_to_bytes(bits, msb_first=True):
              field("bits", "string", "位", default="0", help="多位用逗号分隔，如 0,1", visible_when={"mode": "手动设置"}),
              field("order", "segmented", "像素顺序", default="按行", choices=["按行", "按列"], visible_when={"mode": "手动设置"}),
              field("msb", "segmented", "位序", default="MSB 优先", choices=["MSB 优先", "LSB 优先"], visible_when={"mode": "手动设置"})],
-    keywords=["lsb", "zsteg", "最低位", "隐写"],
+    keywords=["爆破", "枚举", "lsb", "zsteg", "最低位", "隐写"],
     live=False,
 )
 def lsb_tool(file=b"", mode="自动尝试", channels="RGB", bits="0", order="按行", msb="MSB 优先"):
@@ -297,12 +325,14 @@ def combine_tool(file=b"", file2=b"", op="异或"):
 
 def factor_pairs(n):
     from math import isqrt
-    small = [(w, n // w) for w in range(2, isqrt(n) + 1) if n % w == 0]
+    small = [(w, n // w) for w in range(1, isqrt(n) + 1) if n % w == 0]
     return small + [(h, w) for w, h in reversed(small) if w != h]
 
 
 @tool(
     "stego.pixels", "像素值转图片", "stego", "2.1.6",
+    trace_when={},
+    flowchart=["统计像素总数", "按整数因数列出宽高", "按行长或接近方形选择", "绘制图像"],
     summary="01 串或 (r, g, b) 列表画成图片；不知道宽度时列出所有可能并推荐接近正方形的",
     principle="""
     有些题目给出一大串像素值，需要自己画成图（常常画出来是二维码或文字）：
@@ -317,10 +347,10 @@ def factor_pairs(n):
              field("invert", "switch", "01 串中 1 画白色", default=False),
              field("scale", "number", "放大倍数", default=8, min=1, max=32)],
     examples=[{"text": "1111111001111111\n" * 2, "width": 0}],
-    keywords=["像素", "01", "二维码", "rgb", "画图"],
+    keywords=["枚举", "像素", "01", "二维码", "rgb", "画图"],
     live=False,
 )
-def pixels_tool(text, width=0, invert=False, scale=8):
+def pixels_tool(text, width=0, invert=False, scale=8, *, _step=None):
     t = text.strip()
     if not t:
         raise ToolError("请输入像素数据")
@@ -339,7 +369,11 @@ def pixels_tool(text, width=0, invert=False, scale=8):
             raise ToolError("RGB 通道值必须在 0～255 之间")
         px = [tuple(nums[i:i + 3]) for i in range(0, len(nums), 3)]
     n = len(px)
+    if not n:
+        raise ToolError("没有读到像素")
     pairs = factor_pairs(n)
+    if _step:
+        _step("枚举所有宽高", "宽 × 高 = 像素数", count=n, pairs=pairs[:16], total=len(pairs))
     w = int(width)
     if not w:
         lines = [re.sub(r"\s", "", l) for l in t.splitlines() if l.strip()]
@@ -353,10 +387,12 @@ def pixels_tool(text, width=0, invert=False, scale=8):
         raise ToolError("像素总数 %d 不能被宽度 %d 整除。可选宽度：%s" % (n, w, "、".join(str(p[0]) for p in pairs[:30]) or "无"))
     h = n // w
     s = max(1, min(int(scale), 4096 // max(w, h)))
+    if _step:
+        _step("检查尺寸", "按所选宽度换行，最近邻放大", width=w, height=h, scale=s)
     big = [px[(y // s) * w + x // s] for y in range(h * s) for x in range(w * s)]
     return [image(encode_png(w * s, h * s, big, "RGB"), "image/png", "%d × %d" % (w, h)),
             fields([["像素总数", n], ["使用的宽 × 高", "%d × %d" % (w, h)],
-                    ["其他可能的宽 × 高", "、".join("%d×%d" % p for p in pairs[:20]) or "无（总数是素数）"]])]
+                    ["全部宽 × 高", "、".join("%d×%d" % p for p in pairs)]])]
 
 
 @tool(

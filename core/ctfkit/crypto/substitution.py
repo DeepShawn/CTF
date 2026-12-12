@@ -119,7 +119,8 @@ for _c in LOWER:
 
 @tool(
     "classical.bacon", "培根密码", "classical", "3.1.5",
-    summary="每个字母写成 5 位 A/B；也可藏在大小写或两种字体里",
+    trace_when={"mode": ["解码"]},
+    summary="每个字母写成 5 位 A/B，可同时检查两种符号对应关系",
     flowchart=["选择 24 或 26 字母版", "统一符号为 A/B", "每五个符号分成一组", "查表还原字母"],
     principle="""
     培根密码把每个字母写成 5 位的 A、B 组合（本质是 5 位二进制）：`a = AAAAA`、`b = AAAAB`……
@@ -131,17 +132,20 @@ for _c in LOWER:
     **藏法**：A/B 不一定直接写出来，可能是大小写（小写 = A，大写 = B）、两种字体、
     两种符号（如 `.` 和 `-`）。只要内容只有两种“状态”、且总数是 5 的倍数，就可以试培根密码。
 
+    不知道两个符号各表示什么时，打开「同时查看 A/B 互换结果」。问号代表该组超出所选字母表。
+
     在 26 字母版中，`AABAB` 对应二进制 `00101`，值为 5，所以得到从 `a` 起第 5 个位置上的 `f`（从 0 数起）。
     """,
     inputs=[text_input(placeholder="AABAB ABABB AAAAA AABBA")],
     options=[mode(default="解码"),
              field("variant", "segmented", "版本", default="26 字母", choices=["26 字母", "24 字母"]),
              field("symbols", "select", "A / B 的表示", default="A 和 B",
-                   choices=["A 和 B", "0 和 1", "小写和大写字母"], visible_when={"mode": "解码"})],
+                   choices=["A 和 B", "0 和 1", "小写和大写字母"], visible_when={"mode": "解码"}),
+             field("both", "switch", "同时查看 A/B 互换结果", default=False, visible_when={"mode": "解码"})],
     examples=[{"text": "AABAB ABABB AAAAA AABBA", "mode": "解码"}],
-    keywords=["培根", "bacon"],
+    keywords=["培根", "bacon", "爆破", "枚举"],
 )
-def bacon_tool(text, mode="解码", variant="26 字母", symbols="A 和 B"):
+def bacon_tool(text, mode="解码", variant="26 字母", symbols="A 和 B", both=False, *, _step=None):
     table_ = BACON26 if variant == "26 字母" else BACON24
     if mode == "编码":
         return " ".join(table_[c] for c in text.lower() if c in LOWER)
@@ -156,8 +160,22 @@ def bacon_tool(text, mode="解码", variant="26 字母", symbols="A 和 B"):
     rev = {}
     for c, code in table_.items():
         rev.setdefault(code, c)
-    out = "".join(rev.get(s[i:i + 5], "?") for i in range(0, len(s) - 4, 5))
+    def decode(bits):
+        return "".join(rev.get(bits[i:i + 5], "?") for i in range(0, len(bits) - 4, 5))
+
+    out = decode(s)
+    if _step:
+        _step("转换成 A 和 B", "每五个符号分成一组", symbols=symbols, bits=s, groups=len(s) // 5)
+        for i in range(0, min(50, len(s) - 4), 5):
+            _step(f"读取第 {i // 5 + 1} 组", "用五位符号在所选字母表中查找", code=s[i:i + 5], result=out[i // 5])
+        _step("检查剩余位", "只保留完整分组", tail=len(s) % 5, result=out)
     note = "" if len(s) % 5 == 0 else "\n（共 %d 个符号，不是 5 的倍数，末尾 %d 个被忽略）" % (len(s), len(s) % 5)
+    if both:
+        swapped = s.translate(str.maketrans("AB", "BA"))
+        other = decode(swapped)
+        if _step:
+            _step("互换符号", "A 和 B 交换后再次查表", swapped=swapped, result=other)
+        return table(["符号解释", "结果"], [["原顺序", out + note], ["互换 A/B", other + note]])
     return out + note
 
 

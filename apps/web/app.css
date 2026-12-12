@@ -241,3 +241,65 @@ html[data-apple-home] .foot { padding-bottom: calc(110px + env(safe-area-inset-b
   background: var(--ts-fill-default); border-radius: var(--ts-radius-md); }
 .output-file .ts-grow { display: grid; min-width: 0; }
 .output-file .ts-label { word-break: break-all; }
+
+/* 教材与相关示例 */
+.book-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem 1.5rem; }
+.book-head > div { flex: 1 1 24rem; }
+.book-head > a { background: var(--ts-accent-solid); color: var(--ts-text-on-solid); }
+.book-bar { border-block: 1px solid var(--ts-border-subtle); padding-bottom: 1rem; }
+.book-chapters, .book-code, .tool-related { display: flex; align-items: baseline; flex-wrap: wrap; gap: .45rem 1rem; }
+.book-chapters { gap: .4rem; }
+.book-chapters button[aria-pressed=true] { color: var(--ts-text-on-solid); background: var(--ts-accent-solid); }
+.book-chapters button span, .enum-number, .book-id, .book-page { font-family: var(--ts-font-mono); }
+.book-section { margin-block: 1.75rem; }
+.book-section h2 { margin-block: 0 .6rem; }
+.book-topic { border-bottom: 1px solid var(--ts-border-subtle); }
+.book-topic summary { padding: .9rem .5rem; cursor: pointer; display: grid; align-items: center;
+  grid-template-columns: 3.3rem minmax(0, 1fr) auto 4.7rem 1rem; gap: .65rem; }
+.book-topic summary::-webkit-details-marker { display: none; }
+.book-topic summary::after { content: '+'; }
+.book-topic[open] summary::after { content: '−'; }
+.book-topic summary:hover, .book-topic[open] summary { background: var(--ts-fill-default); }
+.book-page { color: var(--ts-text-secondary); font-size: .85rem; text-align: right; }
+.book-id, .enum-number, .book-topic summary::after { color: var(--ts-accent-text); }
+.book-detail { padding: .8rem .6rem 1.35rem; }
+.book-detail p { max-width: 68ch; margin: 0; line-height: 1.7; }
+.book-detail h3 { margin: 1.25rem 0 .55rem; }
+.book-sections { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem),1fr));
+  gap: .35rem 1.5rem; margin: 1rem 0; padding: 0; font: var(--ts-font-body-sm); }
+.book-sections li { display: flex; justify-content: space-between; gap: .8rem; padding: .35rem .5rem; border-radius: var(--ts-radius-sm); }
+.book-sections li span:last-child { white-space: nowrap; color: var(--ts-text-secondary); }
+.book-sections .book-match { background: var(--ts-fill-default); color: var(--ts-accent-text); font-weight: 650; }
+.book-code a, .tool-related a { white-space: normal; overflow-wrap: anywhere; font-size: .875rem; }
+.tool-related:empty, .output-table tr[hidden], .enum-item[hidden] { display: none; }
+.pigpen-pad { display: grid; gap: .35rem; grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr)); }
+.pigpen-pad button { font-size: 1.4rem; padding: .3rem; }
+.pigpen-pad button:last-child { font-size: .875rem; }
+.enum-intro { color: #f3fcfc; background: linear-gradient(115deg,#122b36,#225360); border-radius: var(--ts-radius-lg);
+  padding: clamp(1rem, 3vw, 1.8rem); line-height: 1.7; }
+.enum-intro :is(h2, p) { margin: 0; color: inherit; }
+.enum-intro ol { margin: .65rem 0; padding-left: 1.35rem; }
+.enum-intro li::marker { color: #abe3d6; font-weight: 700; }
+.enum-intro p { color: #c9e9e5; font-size: .9rem; }
+.enum-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19.5rem),1fr)); gap: 1rem; }
+.enum-item { display: flex; flex-direction: column; min-width: 0; gap: .75rem; }
+.enum-item h2, .enum-item p { margin: 0; }
+.enum-item .md { flex: 1; font-size: .92rem; overflow-wrap: anywhere; }
+.enum-note { margin-top: 1.25rem; }
+.book-bar .library-filters > .ts-input, .enum-intro + .library-filters > .ts-input { min-width: 0; }
+#output .output-table { min-width: 0; overflow: auto; }
+#output .result-filter { width: 100%; min-width: 0; box-sizing: border-box; }
+#output .ts-table td { max-width: 60ch; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .book-topic summary { grid-template-columns: 2.35rem minmax(0,1fr) 3.5rem 1rem; gap: .45rem; padding-inline: 0; }
+  .book-topic summary .ts-tag { display: none; }
+  .book-page, .book-id { font-size: .8rem; }
+  .book-chapters button { padding-inline: .5rem; }
+  .book-detail { padding-inline: .2rem; }
+  .book-bar .library-filters > .ts-input { flex-basis: 100%; }
+}
+@media (max-width: 450px) {
+  .section-tabs { flex-wrap: wrap; column-gap: .1rem; }
+  .section-tabs a { padding-inline: .33rem; font-size: .795rem; }
+  .book-head p { font-size: .88rem; }
+}

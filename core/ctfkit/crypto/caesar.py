@@ -21,7 +21,7 @@ def shift(text, k):
 
 @tool(
     "classical.caesar", "凯撒密码", "classical", "3.1.1",
-    trace_when={"mode": ["加密", "解密"]},
+    trace_when={},
     summary="字母移位；可一次列出全部 26 种位移并按“像不像英文”排序",
     flowchart=["选择加密或解密并设置位移", "把字母换成 0～25 的序号", "加上或减去位移后模 26", "转回字母并保留标点"],
     principle="""
@@ -39,7 +39,7 @@ def shift(text, k):
     options=[field("mode", "segmented", "模式", default="枚举全部", choices=["枚举全部", "加密", "解密"]),
              field("key", "number", "位移 k", default=3, min=0, max=25, visible_when={"mode": ["加密", "解密"]})],
     examples=[{"text": "synt{pnrfne}", "mode": "枚举全部"}, {"text": "flag{caesar}", "mode": "加密", "key": 3}],
-    keywords=["caesar", "凯撒", "移位"],
+    keywords=["caesar", "凯撒", "移位", "爆破", "枚举"],
 )
 def caesar_tool(text, mode="枚举全部", key=3, *, _step=None):
     key = int(key)
@@ -57,8 +57,18 @@ def caesar_tool(text, mode="枚举全部", key=3, *, _step=None):
                     _step("保留字符 %d" % (i + 1), "非英文字母原样输出", char=char, output=result[:i + 1])
             _step("输出结果", "拼接变换后的字符", result=result)
         return result
-    rows = [[k, english_score(shift(text, -k)), shift(text, -k)] for k in range(26)]
+    if not 1 <= len(text) <= 16384:
+        raise ToolError("枚举前请填写 1～16384 个字符")
+    rows = []
+    for k in range(26):
+        plain = shift(text, -k)
+        score = english_score(plain)
+        rows.append([k, score, plain])
+        if _step:
+            _step(f"左移 {k} 位", "x = (y − k) mod 26，保留字母以外的符号", k=k, result=plain, score=score)
     rows.sort(key=lambda r: -r[1])
+    if _step:
+        _step("排序候选", "按英文可读性得分降序排列，短文本请多看几行", count=len(rows), first=rows[0])
     return table(["密钥 k（解密时左移）", "得分", "结果"], rows)
 
 
@@ -141,6 +151,7 @@ def affine(text, a, b, decrypt=False):
 
 @tool(
     "classical.affine", "仿射密码", "classical", "3.1.7",
+    trace_when={}, live=False,
     summary="E(x) = (a·x + b) mod 26；可枚举全部 312 组密钥",
     flowchart=["设置 a 与 b", "确认 a 与 26 互素", "对字母序号应用模 26 公式", "转换回英文字母"],
     principle="""
@@ -159,21 +170,33 @@ def affine(text, a, b, decrypt=False):
     options=[field("mode", "segmented", "模式", default="解密", choices=["加密", "解密", "枚举全部"]),
              field("a", "number", "a", default=5, min=1, max=25, visible_when={"mode": ["加密", "解密"]}),
              field("b", "number", "b", default=8, min=0, max=25, visible_when={"mode": ["加密", "解密"]})],
-    examples=[{"text": "ihhwvc swfrcp", "mode": "解密", "a": 5, "b": 8}],
-    keywords=["affine", "仿射"],
+    examples=[{"text": "ihhwvc swfrcp", "mode": "枚举全部"}, {"text": "ihhwvc swfrcp", "mode": "解密", "a": 5, "b": 8}],
+    keywords=["affine", "仿射", "爆破", "枚举"],
 )
-def affine_tool(text, mode="解密", a=5, b=8):
+def affine_tool(text, mode="解密", a=5, b=8, *, _step=None):
     a, b = int(a), int(b)
-    if mode == "加密":
-        return affine(text, a, b)
-    if mode == "解密":
-        return affine(text, a, b, decrypt=True)
+    if mode != "枚举全部":
+        plain = affine(text, a, b, decrypt=mode == "解密")
+        if _step:
+            _step("检查参数", "a 与 26 互素，a 的逆元存在", a=a, b=b, inverse=pow(a, -1, 26))
+            formula = "x = a⁻¹ × (y − b) mod 26" if mode == "解密" else "y = (a × x + b) mod 26"
+            _step("代入公式", formula, text=text, result=plain)
+        return plain
+    if not 1 <= len(text) <= 4096:
+        raise ToolError("枚举前请填写 1～4096 个字符")
     rows = []
+    if _step:
+        _step("列出合法组合", "a 与 26 互素，b 取 0 到 25", a_count=12, b_count=26, total=312)
     for aa in range(1, 26, 2):
         if aa == 13:
             continue
         for bb in range(26):
             p = affine(text, aa, bb, decrypt=True)
             rows.append([aa, bb, english_score(p), p])
+            if _step and (bb == 0 or (aa, bb) == (5, 8)):
+                _step(f"试算 a={aa}, b={bb}", "x = a⁻¹ × (y − b) mod 26", a=aa, b=bb, inverse=pow(aa, -1, 26),
+                      result=p, score=rows[-1][2])
     rows.sort(key=lambda r: -r[2])
-    return table(["a", "b", "得分", "结果"], rows[:50])
+    if _step:
+        _step("核对全部组合", "按得分排序，保留全部结果", count=len(rows), first=rows[0])
+    return table(["a", "b", "得分", "结果"], rows)

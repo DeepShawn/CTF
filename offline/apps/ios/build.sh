@@ -26,7 +26,6 @@ simulator="$destination/simulator/Build/Products/Release-iphonesimulator/CTFKit.
 device="$destination/device/Build/Products/Release-iphoneos/CTFKit.app"
 cmp "$project/Generated/CTFKit.html" "$simulator/CTFKit.html"
 cmp "$project/Generated/CTFKit.html" "$device/CTFKit.html"
-codesign --force --sign - "$simulator"
 ditto -c -k --keepParent "$simulator" "$destination/CTFKit-iOS-Simulator.zip"
 mkdir -p "$destination/Payload"
 ditto "$device" "$destination/Payload/CTFKit.app"

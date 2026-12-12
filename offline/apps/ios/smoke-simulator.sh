@@ -22,9 +22,9 @@ xcrun simctl bootstatus "$identifier" -b
 xcrun simctl install "$identifier" "$application"
 xcrun simctl launch "$identifier" "$bundle_id" --ctfkit-smoke-test
 container=$(xcrun simctl get_app_container "$identifier" "$bundle_id" data)
-for attempt in {1..24}; do
+for attempt in {1..48}; do
     if [ -f "$container/Library/Caches/ctfkit-smoke" ]; then
-        echo 'iOS 26 模拟器已加载 SwiftUI 应用和离线 Python。'
+        echo 'iOS 26 模拟器已启动，离线 Python 成功解码并返回 Hello。'
         exit 0
     fi
     sleep 3

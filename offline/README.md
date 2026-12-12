@@ -1,8 +1,16 @@
 # CTFKit 离线工具包
 
-[下载 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.6/CTFKit.html) · [版本说明与校验值](https://github.com/DeepShawn/CTF/releases/tag/v0.3.6)
+[下载 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit.html) · [版本说明与校验值](https://github.com/DeepShawn/CTF/releases/tag/v0.3.7)
 
-在桌面浏览器中打开 `CTFKit.html`。文件内嵌 135 个工具、上场前 10 分钟、12 节学习内容、124 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/releases/v0.3.0/docs/platforms.md)
+在桌面浏览器中打开 `CTFKit.html`。文件内嵌 135 个工具、上场前 10 分钟、12 节学习内容、124 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/v0.3.7/docs/platforms.md)
+
+## 手机上手
+
+Android 用户可下载 [APK](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-Android.apk)。首页的「Python 工作台」打开脚本编辑器，「教材与完整工具」打开内置工作区。新版可与旧调试版共存，数据各自保存。
+
+iPhone 或 iPad 用户在 Safari 打开[在线工具包](https://deepshawn.github.io/CTF/)，点「分享」→「添加到主屏幕」。先联网从主屏幕打开一次，在手机底部点「更多」，看到「离线缓存已就绪」后，再断网重开验证。系统清理网站数据后需重新联网缓存。Release 的原生 IPA 未签名，安装需要 Apple 签名与描述文件。
+
+手机竖屏下，底部的「更多」可以进入赛前学习、Kali 指南、平台资源和收藏与历史。在教材目录搜索小节并进入工具，返回时会恢复筛选、展开状态和阅读位置。用「逐步运行」看代码时，只有编辑器内的高亮行会跟随步骤移动。
 
 ## Python 工作台
 

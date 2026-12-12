@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.ctfkit.app.Ctfkit
+import com.ctfkit.app.WorkspaceActivity
+import androidx.compose.ui.platform.LocalContext
 import com.tesseraui.Tessera
 import com.tesseraui.TesseraSpace
 import com.tesseraui.TesseraText
@@ -43,6 +46,8 @@ internal fun StudyScreen(
     history: List<String>,
     onOpen: (String, Map<String, Any?>) -> Unit,
 ) {
+    val context = LocalContext.current
+    val list = rememberLazyListState()
     var selected by remember(page) { mutableStateOf<JSONObject?>(null) }
     if (selected != null) {
         val item = selected!!
@@ -65,6 +70,7 @@ internal fun StudyScreen(
     }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = list,
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(TesseraSpace.s3),
     ) {
@@ -81,7 +87,8 @@ internal fun StudyScreen(
             }
         }
         if (page == "代码库") item {
-            TesseraText("内置 ${scripts.size} 段 Python 示例及预期输出。选择示例可复制代码，在单文件 HTML 中编辑并运行。", style = Tessera.type.bodySm)
+            TesseraText("内置 ${scripts.size} 段 Python 示例及预期输出，可离线编辑、运行和逐步查看变量。", style = Tessera.type.bodySm)
+            TesseraButton("打开可运行的代码库", onClick = { WorkspaceActivity.open(context, "scripts") })
             StudyZip(data, "scriptArchive", "CTFKit-snippets.zip", "完整代码库")
         }
         if (page == "Kali") item {

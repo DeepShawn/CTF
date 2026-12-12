@@ -79,7 +79,18 @@ export function pythonEditor(parent, actions) {
         return;
       }
       const pos = view.state.doc.line(number).from;
-      view.dispatch({effects: [highlight.of({pos, error}), EditorView.scrollIntoView(pos, {y: 'center'})]});
+      view.dispatch({effects: highlight.of({pos, error})});
+      // Scroll only the editor, never the enclosing page or a scrollable dock.
+      view.requestMeasure({
+        read(editor) {
+          const line = editor.lineBlockAt(pos);
+          const {scrollTop, clientHeight} = editor.scrollDOM;
+          if (line.top < scrollTop || line.bottom + 16 > scrollTop + clientHeight) {
+            return Math.max(0, line.top - clientHeight / 2);
+          }
+        },
+        write(top, editor) { if (top != null) editor.scrollDOM.scrollTop = top; },
+      });
     },
     selection() {
       const {from, to} = view.state.selection.main;

@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ctfkit.app.Ctfkit
+import com.ctfkit.app.WorkspaceActivity
+import androidx.compose.ui.platform.LocalContext
 import com.ctfkit.app.Tool
 import com.tesseraui.Tessera
 import com.tesseraui.TesseraText
@@ -19,7 +21,8 @@ import com.tesseraui.components.*
 
 @Composable
 fun HomeScreen(onOpen: (String) -> Unit, shape: TesseraShape, onShape: (TesseraShape) -> Unit) {
-    var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val tools = Ctfkit.tools
     val filtered = remember(query) {
         if (query.isBlank()) tools
@@ -51,6 +54,16 @@ fun HomeScreen(onOpen: (String) -> Unit, shape: TesseraShape, onShape: (TesseraS
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (query.isBlank() || "python 工作台 终端 代码".contains(query, ignoreCase = true)) {
+                item(key = "workspace", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TesseraButton("Python 工作台", onClick = { WorkspaceActivity.open(context, "python") },
+                            modifier = Modifier.weight(1f))
+                        TesseraButton("教材与完整工具", onClick = { WorkspaceActivity.open(context, "book") },
+                            modifier = Modifier.weight(1f))
+                    }
+                }
+            }
             if (query.isBlank()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     TesseraBanner(

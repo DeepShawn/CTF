@@ -2,7 +2,13 @@
 
 面向初学者的中文 CTF 工具包。下载一个 HTML 文件即可断网学习和运算。工具、样本、Python 运行时和 Kali 手册均已内置。
 
-[在线使用](https://deepshawn.github.io/CTF/) · [下载离线 HTML](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit.html) · [最新发布与校验值](https://github.com/DeepShawn/CTF/releases/latest) · [四端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)
+[在线使用](https://deepshawn.github.io/CTF/) · [下载离线 HTML](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit.html) · [最新发布与校验值](https://github.com/DeepShawn/CTF/releases/latest) · [Windows 与 Linux v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)
+
+## 手机安装
+
+- **Android**　[下载 v0.3.7 签名 APK](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-Android.apk)。首页点「Python 工作台」开始写脚本。新版与旧调试版各自保留数据。
+- **iPhone 和 iPad**　用 Safari 打开[在线工具包](https://deepshawn.github.io/CTF/)，点「分享」→「添加到主屏幕」。先联网从主屏幕打开一次，手机底部点「更多」确认缓存完成。另有 [iOS 原生开发包](https://github.com/DeepShawn/CTF/releases/tag/v0.3.7)，真机 IPA 需自行签名。
+- 竖屏导航可直达工具、Python、教材和代码库。按运行或切换步骤会保留阅读位置，返回教材目录可接着看之前展开的小节。详见[各端说明](offline/docs/platforms.md)。
 
 ## 第一次使用
 

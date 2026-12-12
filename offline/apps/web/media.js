@@ -12,7 +12,7 @@ export function renderVideo(view, init, onCapture, initial) {
       <section class="ts-card study-panel">
         <label class="ts-field-label" for="video-input">视频文件</label>
         <input id="video-input" type="file" accept="video/*">
-        <video id="video-player" controls preload="metadata"></video>
+        <video id="video-player" playsinline controls preload="metadata"></video>
         <div class="video-position">
           <div class="ts-field"><label class="ts-field-label" for="video-time">时间（秒）</label>
             <div class="ts-input"><input type="number" step="0.001" min="0" id="video-time" value="0"></div></div>

@@ -29,6 +29,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
 
     lazy var webView: WKWebView = {
         let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
         let content = config.userContentController
         content.add(RouteReceiver(browser: self), name: "ctfkitRoute")
         content.addUserScript(WKUserScript(source: """
@@ -44,7 +45,7 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
-        view.scrollView.contentInsetAdjustmentBehavior = .always
+        view.scrollView.contentInsetAdjustmentBehavior = .never
         startWorkspace(in: view)
         return view
     }()

@@ -2,6 +2,7 @@
 // 计算交给 worker.js 中的 Python（Pyodide）完成。
 import Tessera from './tessera/tessera.js';
 import { renderMarkdown, esc } from './md.js';
+import { rememberView, restoreView, setupNavigation } from './navigation.js';
 import { toolHref } from './routes.js';
 import { mountTrace } from './trace.js';
 import { Python } from './runtime.js';
@@ -99,7 +100,9 @@ function renderSidebar(q = '') {
         + `<i data-icon="${ICONS[cat] || 'file'}"></i><span class="ts-sidebar-label">${esc(t.title)}</span></a>`;
     }
   }
+  const offset = nav.scrollTop;
   nav.innerHTML = html;
+  nav.scrollTop = offset;
   Tessera.init(nav);
 }
 
@@ -677,7 +680,7 @@ function renderTool(id, lesson) {
       } else if (['text', 'string'].includes(fld.type)) el.value = '';
     }
     out.innerHTML = '<div class="ts-empty compact"><p class="ts-empty-text">输入已清空</p></div>';
-    form.querySelector('textarea, input')?.focus();
+    if (matchMedia('(pointer: fine)').matches) form.querySelector('textarea, input')?.focus({preventScroll: true});
   });
   let exIndex = 0;
   $('#example')?.addEventListener('click', () => {
@@ -749,6 +752,7 @@ function setTitle(title) {
 }
 
 function route() {
+  rememberView(view);
   routeCleanup?.();
   routeCleanup = null;
   const id = currentToolId();
@@ -780,14 +784,15 @@ function route() {
     Tessera.init(view);
   } else renderHome();
   renderSidebar($('#side-search').value.trim());
-  window.scrollTo({ top: 0 });
-  view.focus({ preventScroll: true });
+  $('#mobile-more').toggleAttribute('data-active', ['learn', 'kali', 'resources', 'profile'].includes(active));
+  restoreView(view);
 }
 
 async function main() {
   Tessera.init();
   restoreAppearance();
   setupSettings();
+  setupNavigation();
   watchStatus();
   try {
     if (inline) {

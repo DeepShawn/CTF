@@ -96,10 +96,23 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
     }
 
     private func waitForPython(attempt: Int) {
-        guard attempt < 120 else { return }
-        webView.evaluateJavaScript("document.querySelector('#py-status')?.dataset.state") { [weak self] result, _ in
+        guard attempt < 240 else { return }
+        // Only used by the simulator check. Require a completed Python call.
+        let probe = """
+            (() => {
+              if (document.querySelector('#py-status')?.dataset.state !== 'ready') return 'waiting';
+              const demo = document.getElementById('home-demo');
+              if (demo && !window.ctfkitTestStarted) {
+                window.ctfkitTestStarted = true;
+                demo.click();
+              }
+              return document.getElementById('output')?.textContent.includes('Hello') ? 'ready' : 'waiting';
+            })()
+            """
+        webView.evaluateJavaScript(probe) { [weak self] result, _ in
             if result as? String == "ready" {
                 let library = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                try? FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
                 try? "ready".write(to: library.appendingPathComponent("ctfkit-smoke"), atomically: true, encoding: .utf8)
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500)) {

@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// Serve one bundled document on the device's IPv4 loopback interface.
+/// Serve one bundled document on the device's loopback interface.
 final class LocalAssetServer {
     private let queue = DispatchQueue(label: "ctfkit.bundle-server")
     private let listener: NWListener
@@ -12,7 +12,9 @@ final class LocalAssetServer {
         data = document
         let parameters = NWParameters.tcp
         let port = NWEndpoint.Port(rawValue: 47831)!
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+        // Bind to loopback and supply the port only to NWListener. A second
+        // nonzero port in requiredLocalEndpoint is rejected with EINVAL.
+        parameters.requiredInterfaceType = .loopback
         parameters.allowLocalEndpointReuse = true
         listener = try NWListener(using: parameters, on: port)
     }
@@ -35,7 +37,7 @@ final class LocalAssetServer {
             guard let self else { connection.cancel(); return }
             connection.start(queue: self.queue)
             self.read(connection, received: Data())
-            self.queue.asyncAfter(deadline: .now() + .seconds(10)) { connection.cancel() }
+            self.queue.asyncAfter(deadline: .now() + .seconds(45)) { connection.cancel() }
         }
         listener.start(queue: queue)
     }

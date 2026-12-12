@@ -1,4 +1,5 @@
 import { esc, renderMarkdown } from './md.js';
+import {renderCourses} from './courses-ui.js';
 import { renderPython } from './python-ui.js';
 import {renderBook} from './book-ui.js';
 import { toolHref } from './routes.js';
@@ -47,6 +48,7 @@ function header(title, summary = '') {
 function renderLearn(root, ctx) {
   const lessons = ctx.data.lessons;
   root.innerHTML = header('上场前 10 分钟', '先保留原件，完成一次解码，再看一次密码运算的中间步骤。') + `
+    <div class="study-actions start-actions"><a class="${BUTTON} ts-primary" href="#/courses">CryptoHack · 5 门课 64 节</a></div>
     <div class="start-grid">${ctx.data.start.map(item => `<section class="ts-card study-panel start-card">
       <h2 class="ts-title-3">${esc(item.title)}</h2>
       <ul>${item.steps.map(step => `<li>${renderMarkdown(step)}</li>`).join('')}</ul>
@@ -119,10 +121,11 @@ function renderScripts(root, ctx, draft, selectedId) {
     </div>
     <div class="record-head library-heading"><h2 class="ts-title-2">浏览 ${templates.length} 段代码</h2>
       <a class="${SMALL_BUTTON}" href="#/book/enum">爆破与枚举</a>
+      <a class="${SMALL_BUTTON}" href="#/courses">CryptoHack 课程</a>
       <button id="script-archive" class="${SMALL_BUTTON}">下载完整代码库 ZIP</button></div>
     ${filters(templates, '搜索片段，例如 SHA-256 或 WAV')}
     <div class="tool-grid catalog-grid">${templates.map(item => `<a href="#/scripts/${esc(item.id)}" class="ts-card ts-pressable ts-state tool-card" data-catalog-group="${esc(item.group)}">
-      <div class="record-head"><h3 class="ts-title-3">${esc(item.title)}</h3><span class="ts-tag">${esc(item.group)}</span></div>
+      <div class="record-head"><h3 class="ts-title-3">${esc(item.title)}${item.course ? ' · ' + esc(item.original) : ''}</h3><span class="ts-tag">${esc(item.group)}</span></div>
       <span class="ts-body-sm ts-secondary">${esc(item.summary.replaceAll('`', ''))}</span></a>`).join('')}</div>`;
   bindFilters(root);
   const code = root.querySelector('#script-code');
@@ -159,6 +162,7 @@ function renderScripts(root, ctx, draft, selectedId) {
     root.querySelector('#script-info').innerHTML = renderMarkdown(item.summary);
     const tool = ctx.tools.get(item.tool);
     root.querySelector('#script-related').innerHTML = (tool ? toolLink(tool) : '') +
+      (item.course ? `<a class="${SMALL_BUTTON}" href="#/courses/${item.id}">逐步讲解 · ${esc(item.original)}</a>` : '') +
       (item.demo ? `<a class="${SMALL_BUTTON}" href="#/book/enum">爆破与枚举</a>` : '') +
       (item.knownIndex == null ? '' : `<a class="${SMALL_BUTTON}" href="${toolHref(item.tool, item.id)}">运行配套演示</a>
         <a class="${SMALL_BUTTON}" href="#/book/known">已知明文专题</a>`);
@@ -287,6 +291,8 @@ function renderProfile(root, ctx) {
 
 export function renderStudy(root, section, detail, ctx, draft) {
   switch (section) {
+    case 'courses': return renderCourses(root, {...ctx,
+      downloadScripts: () => saveArchive(ctx.data.scriptArchive, 'CTFKit-snippets.zip')}, detail);
     case 'book': renderBook(root, ctx, detail); break;
     case 'learn': renderLearn(root, ctx); break;
     case 'python': return renderPython(root, ctx.data.scripts, draft);

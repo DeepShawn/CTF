@@ -4,11 +4,25 @@
 
 [在线使用](https://deepshawn.github.io/CTF/) · [下载离线 HTML](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit.html) · [最新发布与校验值](https://github.com/DeepShawn/CTF/releases/latest) · [Windows 与 Linux v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)
 
+## CryptoHack 课程
+
+[进入离线学习手册](https://deepshawn.github.io/CTF/#/courses) · [下载含中文索引的 Python 代码库](https://github.com/DeepShawn/CTF/releases/download/v0.3.8/CTFKit-snippets.zip) · [逐步图解 · 1,444 张 PNG](https://github.com/DeepShawn/CTF/releases/download/v0.3.8/CTFKit-CryptoHack-steps.zip)
+
+按 [CryptoHack 公开目录](https://cryptohack.org/courses/) 的顺序收录五门课的 64 个知识点。英文短标题用于检索，中文讲解和样本独立编写，不收录原题正文和提交答案。每节都能运行示例、逐步检查变量、保存 PNG，并将代码送到 Python 工作台修改。口令和协议风险使用本地演示与防护检查。
+
+| 课程 | 节数 | 试一节 |
+| --- | ---: | --- |
+| 密码学入门 | 10 | [从已知前缀求循环密钥](https://deepshawn.github.io/CTF/#/courses/ch-intro-10) |
+| 模运算 | 11 | [逐轮求模平方根](https://deepshawn.github.io/CTF/#/courses/ch-modular-08) |
+| 对称密码 | 14 | [AES 十轮和逆过程](https://deepshawn.github.io/CTF/#/courses/ch-symmetric-07) |
+| 公钥密码 | 18 | [DH 共享值](https://deepshawn.github.io/CTF/#/courses/ch-public-key-15) |
+| 椭圆曲线 | 11 | [点加与倍点](https://deepshawn.github.io/CTF/#/courses/ch-elliptic-03) |
+
 ## 手机安装
 
-- **Android**　[下载 v0.3.7 已签名安装包](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-Android.apk)。打开 APK 安装后，在首页点「Python 工作台」即可写脚本。新版和旧调试版可以同时安装，各自保留数据。
-- **iPhone 和 iPad**　用 Safari 打开[在线工具包](https://deepshawn.github.io/CTF/)，点「分享」→「添加到主屏幕」。先联网从主屏幕打开一次，手机底部点「更多」确认缓存完成。另有 [iOS 原生开发包](https://github.com/DeepShawn/CTF/releases/tag/v0.3.7)，真机 IPA 需自行签名。
-- **iOS 导入提示「无法打开 ZIP」**　[下载兼容包 ZIP](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-iOS-unsigned-compat.zip)（[Pages 备用下载](https://deepshawn.github.io/CTF/v0.3.7/CTFKit-iOS-unsigned-compat.zip)）。在系统「文件」里轻点一次解压，导入得到的 `CTFKit-iOS-unsigned-compat.ipa`（约 20.8 MB）。这个包仍需自行签名。
+- **Android**　[下载 v0.3.8 已签名安装包](https://github.com/DeepShawn/CTF/releases/download/v0.3.8/CTFKit-Android.apk)。打开 APK 安装后，在首页点「Python 工作台」即可写脚本。新版和旧调试版可以同时安装，各自保留数据。
+- **iPhone 和 iPad**　用 Safari 打开[在线工具包](https://deepshawn.github.io/CTF/)，点「分享」→「添加到主屏幕」。先联网从主屏幕打开一次，手机底部点「更多」确认缓存完成。另有 [iOS 原生开发包](https://github.com/DeepShawn/CTF/releases/tag/v0.3.8)，真机 IPA 需自行签名。
+- **iOS 真机包**　[兼容包 ZIP](https://github.com/DeepShawn/CTF/releases/download/v0.3.8/CTFKit-iOS-unsigned-compat.zip) 在系统「文件」中点一次即可解压，再导入得到的未签名 IPA。需自行签名。
 - 竖屏导航可直达工具、Python、教材和代码库。按运行或切换步骤会保留阅读位置，返回教材目录可接着看之前展开的小节。详见[各端说明](offline/docs/platforms.md)。
 
 ## 第一次使用
@@ -22,7 +36,7 @@
 
 ## 版本和源码
 
-网页版与单文件共用 [offline](offline/) 中的发布源码，包括 135 个工具、124 段 Python 示例和 30 项 Kali 手册。阅读[离线说明](offline/docs/portable.md)或下载[代码库](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-snippets.zip)与[手册样本](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-Kali-samples.zip)。
+网页版与单文件共用 [offline](offline/) 中的发布源码，包括 135 个工具、188 段 Python 示例和 30 项 Kali 手册。阅读[离线说明](offline/docs/portable.md)或下载[代码库](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-snippets.zip)与[手册样本](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-Kali-samples.zip)。
 
 在仓库根目录使用 Python 3 和 Node.js 构建。首次构建需要联网下载固定版本的打包依赖。
 

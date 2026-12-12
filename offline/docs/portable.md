@@ -1,16 +1,27 @@
 # CTFKit 离线工具包
 
-[下载 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit.html) · [版本说明与校验值](https://github.com/DeepShawn/CTF/releases/tag/v0.3.7)
+[下载 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.8/CTFKit.html) · [版本说明与校验值](https://github.com/DeepShawn/CTF/releases/tag/v0.3.8)
 
-在桌面浏览器中打开 `CTFKit.html`。文件内嵌 135 个工具、上场前 10 分钟、12 节学习内容、124 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/v0.3.7/docs/platforms.md)
+在桌面浏览器中打开 `CTFKit.html`。文件内嵌 135 个工具、上场前 10 分钟、12 节学习内容、188 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/v0.3.8/docs/platforms.md)
+
+## CryptoHack 课程
+
+[进入课程目录](https://deepshawn.github.io/CTF/#/courses) · [下载带中文索引的脚本 ZIP](https://github.com/DeepShawn/CTF/releases/download/v0.3.8/CTFKit-snippets.zip)
+
+按 [CryptoHack 公开目录](https://cryptohack.org/courses/) 的 5 门课程、64 节课组织。密码学入门 10 节，模运算 11 节，对称密码 14 节，公钥密码 18 节，椭圆曲线 11 节。只用英文短标题定位，讲解和样本独立编写。口令及协议风险采用离线防护示范。
+
+1. 在首页打开「CryptoHack 课程」，也可在「更多」中找到。输入英文短标题或中文关键词。建议先从「密码学入门」开始。
+2. 点「运行示例」，展开「对照预期输出」检查结果。「逐步回放」展示原始主代码每次执行后变化的变量和输出，可以拖动进度或保存单步 PNG。
+3. 点「送到 Python 工作台」，按「自己改一处」的提示改一个值。工作台的逐步运行会记录修改后的代码。点「标为学会」后可筛选未学会的课次。进度只记录在当前浏览器或应用内。
+4. 断网时也可解压代码库，打开「CryptoHack 课程索引.md」。每个脚本均含输入和必要的辅助函数，可在 Python 3.10 及以上独立执行。
 
 ## 手机上手
 
-Android 用户可下载 [APK](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-Android.apk)。首页的「Python 工作台」打开脚本编辑器，「教材与完整工具」打开内置工作区。新版可与旧调试版共存，数据各自保存。
+Android 用户可下载 [APK](https://github.com/DeepShawn/CTF/releases/download/v0.3.8/CTFKit-Android.apk)。首页的「Python 工作台」打开脚本编辑器，「教材与完整工具」打开内置工作区。新版可与旧调试版共存，数据各自保存。
 
 iPhone 或 iPad 用户在 Safari 打开[在线工具包](https://deepshawn.github.io/CTF/)，点「分享」→「添加到主屏幕」。先联网从主屏幕打开一次，在手机底部点「更多」，看到「离线缓存已就绪」后，再断网重开验证。系统清理网站数据后需重新联网缓存。Release 的原生 IPA 未签名，安装需要 Apple 签名与描述文件。
 
-手机竖屏下，底部的「更多」可以进入赛前学习、Kali 指南、平台资源和收藏与历史。在教材目录搜索小节并进入工具，返回时会恢复筛选、展开状态和阅读位置。用「逐步运行」看代码时，只有编辑器内的高亮行会跟随步骤移动。
+手机竖屏下，底部的「更多」可以进入 CryptoHack 课程、赛前学习、Kali 指南、平台资源和收藏与历史。在教材目录搜索小节并进入工具，返回时会恢复筛选、展开状态和阅读位置。用「逐步运行」看代码时，只有编辑器内的高亮行会跟随步骤移动。
 
 ## Python 工作台
 

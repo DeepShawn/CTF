@@ -54,6 +54,12 @@ fun HomeScreen(onOpen: (String) -> Unit, shape: TesseraShape, onShape: (TesseraS
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (query.isBlank() || "CryptoHack 课程 密码学".contains(query, ignoreCase = true)) {
+                item(key = "courses", span = { GridItemSpan(maxLineSpan) }) {
+                    TesseraButton("CryptoHack 课程 · 64 节", onClick = { WorkspaceActivity.open(context, "courses") },
+                        modifier = Modifier.fillMaxWidth())
+                }
+            }
             if (query.isBlank() || "python 工作台 终端 代码".contains(query, ignoreCase = true)) {
                 item(key = "workspace", span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

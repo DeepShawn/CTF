@@ -66,6 +66,8 @@ jobs:
           gh release download "$TAG" --dir dist --pattern CTFKit.html --pattern SHA256SUMS.txt
           (cd dist && grep -E '^[0-9a-f]{64}  CTFKit\.html$' SHA256SUMS.txt | sha256sum --check --strict -)
           python3 offline/scripts/build_pages.py dist/CTFKit.html site --version 0.3.0
+          # GitHub Pages 项目位于子路径，浏览器默认寻找域名根目录的 favicon.ico。
+          sed -i '/^<link rel="apple-touch-icon" /i <link rel="icon" type="image/png" sizes="192x192" href="icons/ctfkit-192.png">' site/index.html
       - name: 增量更新 gh-pages
         working-directory: site
         env:

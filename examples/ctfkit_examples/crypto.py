@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import math
 import zlib
+from collections import Counter
 
 
 def sha256_text(text):
@@ -64,5 +65,130 @@ def crc32_checksum(data):
 
 
 def derive_test_key(passphrase, salt):
-    """Derive a known-input classroom key using PBKDF2-HMAC-SHA256."""
-    return hashlib.pbkdf2_hmac("sha256", passphrase, salt, 200_000).hex()
+    """Derive a 32-byte PBKDF2-HMAC-SHA256 key with known inputs."""
+    rounds = 200_000
+    native = getattr(hashlib, "pbkdf2_hmac", None)
+    if native is not None:
+        return native("sha256", passphrase, salt, rounds).hex()
+
+    # Browser Python can lack OpenSSL. A 32-byte result uses one SHA-256 block.
+    keyed_hash = hmac.new(passphrase, digestmod="sha256")
+    first = keyed_hash.copy()
+    first.update(salt + (1).to_bytes(4, "big"))
+    previous = first.digest()
+    result = int.from_bytes(previous, "big")
+    for _ in range(rounds - 1):
+        current = keyed_hash.copy()
+        current.update(previous)
+        previous = current.digest()
+        result ^= int.from_bytes(previous, "big")
+    return result.to_bytes(32, "big").hex()
+
+
+def gcd_trace(left, right):
+    """Show the quotients and remainders of the Euclidean algorithm."""
+    left, right = abs(left), abs(right)
+    steps = []
+    while right:
+        quotient, remainder = divmod(left, right)
+        steps.append((left, right, quotient, remainder))
+        left, right = right, remainder
+    return {"steps": steps, "gcd": left}
+
+
+def extended_gcd(left, right):
+    """Return the gcd and coefficients satisfying left*x + right*y = gcd."""
+    remainder, next_remainder = left, right
+    x, next_x = 1, 0
+    y, next_y = 0, 1
+    while next_remainder:
+        quotient = remainder // next_remainder
+        remainder, next_remainder = next_remainder, remainder - quotient * next_remainder
+        x, next_x = next_x, x - quotient * next_x
+        y, next_y = next_y, y - quotient * next_y
+    if remainder < 0:
+        return -remainder, -x, -y
+    return remainder, x, y
+
+
+def crt_pair(a, modulus_a, b, modulus_b):
+    """Combine two congruences for coprime moduli and report the period."""
+    if min(modulus_a, modulus_b) < 2 or math.gcd(modulus_a, modulus_b) != 1:
+        raise ValueError("moduli must be greater than one and coprime")
+    offset = ((b - a) * pow(modulus_a, -1, modulus_b)) % modulus_b
+    period = modulus_a * modulus_b
+    return {"solution": (a + modulus_a * offset) % period, "period": period}
+
+
+def xor_known_steps(data, key):
+    """Show every operation with one already supplied XOR key byte."""
+    if not 0 <= key <= 255:
+        raise ValueError("key must be a byte")
+    return [(index, f"{value:02x} XOR {key:02x} = {value ^ key:02x}") for index, value in enumerate(data)]
+
+
+def unpad_known(data, block_size):
+    """Validate PKCS#7 block length and suffix bytes before removing them."""
+    if not 1 <= block_size <= 255 or not data or len(data) % block_size:
+        raise ValueError("the data must contain complete nonempty blocks")
+    count = data[-1]
+    if not 1 <= count <= block_size or data[-count:] != bytes([count]) * count:
+        raise ValueError("invalid PKCS#7 suffix")
+    return data[:-count]
+
+
+def sha_family(data):
+    """Apply three explicitly named hash algorithms to the same bytes."""
+    return {name: hashlib.new(name, data).hexdigest() for name in ("sha256", "sha512", "sha3_256")}
+
+
+def verify_hmac_tag(message, key, expected_tag):
+    """Compare the HMAC of known bytes with a supplied reference tag."""
+    actual = hmac.digest(key, message, "sha256")
+    return hmac.compare_digest(actual, bytes.fromhex(expected_tag))
+
+
+def dh_roundtrip(prime, generator, private_a, private_b):
+    """Show both sides of a known-input, small-number key exchange."""
+    public_a = pow(generator, private_a, prime)
+    public_b = pow(generator, private_b, prime)
+    shared_a = pow(public_b, private_a, prime)
+    shared_b = pow(public_a, private_b, prime)
+    return {"public": (public_a, public_b), "shared": (shared_a, shared_b)}
+
+
+def byte_entropy(data):
+    """Measure the Shannon entropy of a byte sample in bits per byte."""
+    count = len(data)
+    if not count:
+        return 0.0
+    probabilities = (frequency / count for frequency in Counter(data).values())
+    return round(-sum(p * math.log2(p) for p in probabilities), 6)
+
+
+def blake2s_hex(data, digest_size=32):
+    """Produce a BLAKE2s digest of a chosen byte length."""
+    return hashlib.blake2s(data, digest_size=digest_size).hexdigest()
+
+
+def caesar_shift(text, offset):
+    """Shift ASCII letters using a supplied amount, preserving case."""
+    transformed = []
+    for char in text:
+        if 'A' <= char <= 'Z' or 'a' <= char <= 'z':
+            first = ord('A' if char.isupper() else 'a')
+            char = chr(first + (ord(char) - first + offset) % 26)
+        transformed.append(char)
+    return "".join(transformed)
+
+
+def vigenere_letters(text, key):
+    """Combine uppercase letters with a supplied, repeating letter key."""
+    if not key or any(not 'A' <= char <= 'Z' for char in text + key):
+        raise ValueError("use uppercase A–Z and a nonempty key")
+    first = ord('A')
+    output = []
+    for index, letter in enumerate(text):
+        shift = ord(key[index % len(key)]) - first
+        output.append(chr(first + (ord(letter) - first + shift) % 26))
+    return "".join(output)

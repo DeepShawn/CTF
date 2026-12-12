@@ -12,6 +12,7 @@ val buildStudy by tasks.registering(Exec::class) {
     val output = studyAssets.get().file("study.json").asFile
     commandLine("python3", repository.resolve("scripts/build_study.py"), output)
     inputs.dir(repository.resolve("content"))
+    inputs.dir(repository.resolve("examples"))
     inputs.dir(repository.resolve("core/ctfkit"))
     inputs.file(repository.resolve("scripts/build_study.py"))
     outputs.file(output)

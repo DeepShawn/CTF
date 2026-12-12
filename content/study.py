@@ -1,5 +1,6 @@
 """构建网页与应用使用的中文学习内容。"""
 
+from .guide_samples import guide_archive
 from .kali import guides
 from .references import CHECKED, resources
 from .snippets import build_scripts, script_archive
@@ -105,5 +106,9 @@ def build_study(available):
         for chapter, title, summary, paragraphs, steps, tools in LESSONS
     ]
     scripts = build_scripts()
+    manuals = guides()
+    script_ids = {script["id"] for script in scripts}
+    if missing := {item["snippet"] for item in manuals} - script_ids:
+        raise ValueError(f"手册引用了缺失的代码示例 {sorted(missing)}")
     return {"start": START, "lessons": lessons, "scripts": scripts, "scriptArchive": script_archive(scripts),
-            "guides": guides(), "resources": resources(), "resourceChecked": CHECKED}
+            "guides": manuals, "guideArchive": guide_archive(), "resources": resources(), "resourceChecked": CHECKED}

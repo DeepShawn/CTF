@@ -1,8 +1,11 @@
 """Read common local file structures without running or extracting them."""
 
+import base64
 import hashlib
 import io
+import re
 import struct
+import tarfile
 import wave
 import zipfile
 
@@ -67,3 +70,110 @@ def pdf_version(header):
     if not first_line.startswith(b"%PDF-"):
         raise ValueError("PDF version marker is missing")
     return first_line[5:].decode("ascii")
+
+
+def file_signature(data):
+    """Identify familiar formats using their initial signature bytes."""
+    signatures = {b"\x89PNG\r\n\x1a\n": "PNG", b"%PDF-": "PDF", b"GIF87a": "GIF",
+                  b"GIF89a": "GIF", b"PK\x03\x04": "ZIP", b"\x7fELF": "ELF"}
+    return next((kind for prefix, kind in signatures.items() if data.startswith(prefix)), "unknown")
+
+
+def ascii_offsets(data, minimum=4):
+    """Find contiguous printable ASCII along with zero-based offsets."""
+    if minimum < 1:
+        raise ValueError("minimum must be positive")
+    pattern = rb"[ -~]{%d,}" % minimum
+    return [(match.start(), match.group().decode("ascii")) for match in re.finditer(pattern, data)]
+
+
+def first_difference(first, second):
+    """Report the first changed position, including a shorter file's end."""
+    for index, (left, right) in enumerate(zip(first, second)):
+        if left != right:
+            return {"offset": index, "before": f"{left:02x}", "after": f"{right:02x}"}
+    if len(first) != len(second):
+        return {"offset": min(len(first), len(second)), "lengths": (len(first), len(second))}
+    return None
+
+
+def png_chunk_list(data):
+    """List PNG chunks by declared size and offset without decoding pixels."""
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("missing PNG signature")
+    offset = 8
+    chunks = []
+    while offset + 12 <= len(data):
+        length, tag = struct.unpack_from(">I4s", data, offset)
+        end = offset + 12 + length
+        if end > len(data):
+            raise ValueError("truncated PNG chunk")
+        chunks.append((offset, tag.decode("ascii"), length))
+        if tag == b"IEND":
+            return chunks
+        offset = end
+    raise ValueError("missing IEND chunk")
+
+
+def gzip_trailer(data):
+    """Read the CRC32 and stored size of the final gzip member."""
+    if len(data) < 18 or data[:3] != b"\x1f\x8b\x08":
+        raise ValueError("invalid gzip header")
+    crc, size = struct.unpack_from("<II", data, len(data) - 8)
+    return {"crc32": f"{crc:08x}", "size_mod_2_32": size}
+
+
+def zip_entry_info(stream):
+    """Read original size and stored CRC from each ZIP directory entry."""
+    with zipfile.ZipFile(stream) as archive:
+        return [(entry.filename, entry.file_size, f"{entry.CRC:08x}") for entry in archive.infolist()]
+
+
+def tar_inventory(stream):
+    """Read names and sizes from a tar archive without extracting files."""
+    with tarfile.open(fileobj=stream, mode="r:*") as archive:
+        return [(entry.name, entry.size) for entry in archive if entry.isfile()]
+
+
+def pcm16_levels(data):
+    """Read the signed 16-bit samples of one PCM channel."""
+    if len(data) % 2:
+        raise ValueError("a 16-bit sample needs two bytes")
+    values = [sample for (sample,) in struct.iter_unpack("<h", data)]
+    return {"samples": values, "peak": max(map(abs, values), default=0)}
+
+
+def bmp_dimensions(data):
+    """Read the width and signed height from a Windows BMP header."""
+    if len(data) < 54 or data[:2] != b"BM" or struct.unpack_from("<I", data, 14)[0] < 40:
+        raise ValueError("a BITMAPINFOHEADER is required")
+    width, height = struct.unpack_from("<ii", data, 18)
+    return {"width": width, "height": abs(height), "top_down": height < 0}
+
+
+def der_record(data):
+    """Read one DER tag and length that fit in a single byte each."""
+    if len(data) < 2:
+        raise ValueError("DER record needs a tag and length")
+    tag, length = data[:2]
+    if tag & 0x1f == 0x1f or length >= 128 or len(data) != length + 2:
+        raise ValueError("expected a single short-form tag and length")
+    return {"tag": f"{tag:02x}", "length": length, "value": data[2:].hex(" ")}
+
+
+def pem_to_der(text, label):
+    """Read the Base64 body between matching PEM boundary lines."""
+    lines = text.strip().splitlines()
+    if len(lines) < 3 or lines[0] != f"-----BEGIN {label}-----" or lines[-1] != f"-----END {label}-----":
+        raise ValueError("PEM boundary does not match the label")
+    return base64.b64decode("".join(line.strip() for line in lines[1:-1]), validate=True)
+
+
+def sqlite_header(data):
+    """Read the SQLite database page size and text encoding marker."""
+    if len(data) < 100 or data[:16] != b"SQLite format 3\0":
+        raise ValueError("incomplete SQLite database header")
+    size = struct.unpack_from(">H", data, 16)[0]
+    code = struct.unpack_from(">I", data, 56)[0]
+    encodings = {0: "unset", 1: "UTF-8", 2: "UTF-16LE", 3: "UTF-16BE"}
+    return {"page_size": 65536 if size == 1 else size, "text_encoding": encodings.get(code, "unknown")}

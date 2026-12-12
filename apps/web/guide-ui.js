@@ -43,33 +43,52 @@ export function renderResources(root, data) {
   bindFilters(root);
 }
 
-export function renderKali(root, guides) {
+export function renderKali(root, guides, downloadSamples) {
   root.innerHTML = `<header class="study-head"><h1 class="ts-title-1">Kali Linux 工具指南</h1>
-    <p class="ts-secondary">用自己的文件副本或已保存的抓包操作。从输入、参数和预期输出逐项核对。</p></header>
-    <section class="ts-card study-panel guide-intro"><h2 class="ts-title-3">第一次打开终端</h2>
-      <p>终端默认从当前目录查找文件。先输入 <code>pwd</code> 看当前位置，再用 <code>ls -l</code> 确认文件名。把指南里的 <code>sample</code> 文件名换成你的副本名称。</p>
-      <p>提示 <code>command not found</code> 时说明当前系统找不到该命令。可用 <code>apt search 工具名</code> 查找 Kali 软件包。</p>
+    <p class="ts-secondary">${guides.length} 项离线手册。展开任意工具即可查看命令、参数、输出示例和排错方法。</p></header>
+    <section class="ts-card study-panel guide-intro"><h2 class="ts-title-3">用内置样本跟着操作</h2>
+      <ol>
+        <li>保存并解压示例文件 ZIP，在终端进入 <code>ctfkit-samples</code> 目录。</li>
+        <li>用 <code>pwd</code> 确认所在目录，再用 <code>ls</code> 核对文件名。</li>
+        <li>按手册检查命令是否已安装。复制示例命令运行，再和输出示例对照。</li>
+      </ol>
+      <div class="study-actions"><button id="guide-archive" class="ts-button ts-pressable ts-state">保存手册示例文件 ZIP</button></div>
     </section>
     ${filters(guides, '搜索命令或用途')}
     <div class="study-cards">${guides.map(item => `<details class="ts-card guide-card" data-catalog-group="${esc(item.group)}">
       <summary><span class="ts-title-3">${esc(item.title)}</span><span class="ts-secondary">${esc(item.summary)}</span></summary>
       <div class="study-panel guide-body">
-        <div class="md"><h3 class="ts-title-3">准备输入</h3>${renderMarkdown(item.input)}</div>
-        <div class="guide-command"><div class="ts-code" data-lang="${item.id === 'wireshark' ? '界面步骤' : '终端'}"><pre><code>${esc(item.code)}</code></pre></div>
-          <button class="ts-button ts-sm ts-pressable ts-state" data-copy-command>复制${item.id === 'wireshark' ? '步骤' : '命令'}</button><span class="ts-caption" role="status"></span></div>
-        <dl class="guide-options">${item.options.map(([name, reason]) => `<div><dt><code>${esc(name)}</code></dt><dd class="md">${renderMarkdown(reason)}</dd></div>`).join('')}</dl>
-        <div class="md"><h3 class="ts-title-3">如何读结果</h3>${renderMarkdown(item.expected)}</div>
-        <div class="md"><h3 class="ts-title-3">遇到问题时</h3>${renderMarkdown(item.help)}</div>
-        <a href="${esc(item.source)}" class="ts-link" target="_blank" rel="noopener noreferrer">工具手册</a>
+        <section class="md"><h3 class="ts-title-3">准备输入</h3>${renderMarkdown(item.input)}
+          <p>在 Kali 的终端运行 <code>command -v ${esc(item.command)}</code> 检查命令是否存在。对应软件包为 <code>${esc(item.package)}</code>。</p></section>
+        <section><h3 class="ts-title-3">命令格式</h3><div class="ts-code"><pre><code>${esc(item.syntax)}</code></pre></div></section>
+        <section class="guide-command"><h3 class="ts-title-3">跟着操作</h3>
+          <div class="ts-code" data-lang="${item.id === 'wireshark' ? '界面步骤' : '终端'}"><pre><code>${esc(item.code)}</code></pre></div>
+          <div class="study-actions"><button class="ts-button ts-sm ts-pressable ts-state" data-copy-command>复制${item.id === 'wireshark' ? '步骤' : '命令'}</button><span class="ts-caption" role="status"></span></div>
+        </section>
+        <section><h3 class="ts-title-3">关键参数</h3>
+          <dl class="guide-options">${item.options.map(([name, reason]) => `<div><dt><code>${esc(name)}</code></dt><dd class="md">${renderMarkdown(reason)}</dd></div>`).join('')}</dl></section>
+        <section><h3 class="ts-title-3">输出示例</h3><div class="ts-code"><pre><code>${esc(item.output)}</code></pre></div></section>
+        <section class="md"><h3 class="ts-title-3">如何读结果</h3>${renderMarkdown(item.expected)}</section>
+        <section class="md"><h3 class="ts-title-3">遇到问题时</h3>${renderMarkdown(item.help)}</section>
+        <div class="study-actions"><a href="#/scripts/${esc(item.snippet)}" class="ts-button ts-sm ts-pressable ts-state">打开相关 Python 示例</a></div>
       </div>
     </details>`).join('')}</div>`;
+  root.querySelector('#guide-archive').onclick = downloadSamples;
   bindFilters(root);
   root.querySelectorAll('[data-copy-command]').forEach(button => button.onclick = async () => {
     const panel = button.closest('.guide-command');
     const status = panel.querySelector('[role="status"]');
+    const code = panel.querySelector('code');
     try {
-      await navigator.clipboard.writeText(panel.querySelector('code').textContent);
+      await navigator.clipboard.writeText(code.textContent);
       status.textContent = '已复制';
-    } catch (_) { status.textContent = '请选中上方文字后复制'; }
+    } catch (_) {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      status.textContent = '已选中命令，可以手动复制';
+    }
   });
 }

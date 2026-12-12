@@ -90,14 +90,17 @@ main { flex: 1; width: 100%; box-sizing: border-box; padding-top: var(--ts-space
 .catalog-grid > *, .guide-card { align-content: start; }
 [data-catalog-group][hidden] { display: none; }
 .guide-intro p, .guide-options dd p { margin: 0; }
+.guide-intro ol { margin: 0; padding-inline-start: 1.3rem; }
+.guide-intro li + li { margin-top: .35rem; }
 .guide-card > summary { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; flex-wrap: wrap; cursor: pointer; }
 .guide-card > summary::before { content: '+'; color: var(--ts-accent-text); }
 .guide-card[open] > summary::before { content: '−'; }
 .guide-card > summary > .ts-secondary { margin-inline-start: auto; }
 .guide-body { margin-top: var(--ts-space-4); padding-top: var(--ts-space-4); border-top: 1px solid var(--ts-border-subtle); }
-.guide-command .ts-code { margin-bottom: .45rem; }
-.guide-command pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.guide-options { display: grid; gap: .5rem; margin: 0; }
+.guide-body .ts-code, .guide-options { margin: .45rem 0 0; }
+.guide-command .study-actions { margin-top: .45rem; }
+.guide-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide-options { display: grid; gap: .5rem; }
 .guide-options > div { display: grid; grid-template-columns: minmax(5rem, 1fr) minmax(0, 3fr); gap: .75rem;
   padding: .6rem .7rem; background: var(--ts-fill-default); border-radius: var(--ts-radius-sm); }
 .guide-options dd { margin: 0; }

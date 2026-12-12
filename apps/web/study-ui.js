@@ -68,13 +68,18 @@ function saveFile(data, filename, type = 'text/plain;charset=utf-8') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function saveArchive(encoded, filename) {
+  const bytes = Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
+  saveFile(bytes, filename, 'application/zip');
+}
+
 function renderScripts(root, ctx, draft, selectedId) {
   const templates = ctx.data.scripts;
   const selected = templates.find(item => item.id === selectedId);
   const groups = [...new Set(templates.map(item => item.group))];
   const localRunner = ctx.runner && location.protocol === 'http:' && location.hostname === '127.0.0.1'
     && new URLSearchParams(location.search).has('runner');
-  root.innerHTML = header('Python 代码库', '第一次用 Python 时，先选一个示例并点击「运行脚本」。下方显示该示例原样运行的输出。') + `
+  root.innerHTML = header('Python 代码库', '选一个自带输入的示例，点击「运行脚本」并对照预期输出。改了代码后可以用「恢复示例」再验算。') + `
     <div class="editor-layout">
       <section class="ts-card study-panel">
         ${localRunner ? `
@@ -94,6 +99,7 @@ function renderScripts(root, ctx, draft, selectedId) {
         <div class="study-actions">
           <button id="script-run" class="${BUTTON} ts-primary">运行脚本</button>
           <button id="script-stop" class="${BUTTON}" disabled>停止</button>
+          <button id="script-reset" class="${BUTTON}">恢复示例</button>
           <button id="script-save" class="${BUTTON}">保存 .py</button>
           <label class="${BUTTON} script-import">导入 .py<input id="script-load" type="file" accept=".py,text/plain,text/x-python"></label>
         </div>
@@ -121,8 +127,9 @@ function renderScripts(root, ctx, draft, selectedId) {
   const stop = root.querySelector('#script-stop');
   const engine = root.querySelector('#script-engine');
   if (engine) engine.onchange = () => { root.querySelector('#script-auth').hidden = !engine.value; };
-  template.value = selected?.id ?? readStored('ctfkit:script-template', templates[0].id);
-  if (!template.value) template.value = templates[0].id;
+  const savedId = readStored('ctfkit:script-template', 'base64');
+  const saved = templates.find(item => item.id === savedId);
+  template.value = (selected ?? saved ?? templates[0]).id;
   code.value = draft ?? selected?.code ?? readStored('ctfkit:script-draft', templates.find(item => item.id === template.value).code);
   let python = null;
   let controller = null;
@@ -147,7 +154,7 @@ function renderScripts(root, ctx, draft, selectedId) {
     root.querySelector('#script-expected').textContent = item.expected;
   }
   showExample();
-  template.addEventListener('change', () => {
+  const loadExample = () => {
     stopScript();
     code.value = templates.find(item => item.id === template.value).code;
     output.textContent = '';
@@ -155,7 +162,9 @@ function renderScripts(root, ctx, draft, selectedId) {
     showExample();
     writeStored('ctfkit:script-template', template.value);
     writeStored('ctfkit:script-draft', code.value);
-  });
+  };
+  template.addEventListener('change', loadExample);
+  root.querySelector('#script-reset').addEventListener('click', loadExample);
   code.addEventListener('input', () => writeStored('ctfkit:script-draft', code.value));
   code.addEventListener('keydown', (event) => {
     if (event.key === 'Tab' && !event.shiftKey) {
@@ -168,10 +177,7 @@ function renderScripts(root, ctx, draft, selectedId) {
   root.querySelector('#script-save').addEventListener('click', () => {
     saveFile(code.value, `${template.value}.py`);
   });
-  root.querySelector('#script-archive').onclick = () => {
-    const bytes = Uint8Array.from(atob(ctx.data.scriptArchive), char => char.charCodeAt(0));
-    saveFile(bytes, 'CTFKit-snippets.zip', 'application/zip');
-  };
+  root.querySelector('#script-archive').onclick = () => saveArchive(ctx.data.scriptArchive, 'CTFKit-snippets.zip');
   root.querySelector('#script-load').addEventListener('change', async ({target}) => {
     const file = target.files[0];
     if (!file) return;
@@ -268,7 +274,9 @@ export function renderStudy(root, section, detail, ctx, draft) {
   switch (section) {
     case 'learn': renderLearn(root, ctx); break;
     case 'scripts': return renderScripts(root, ctx, draft, detail);
-    case 'kali': renderKali(root, ctx.data.guides); break;
+    case 'kali':
+      renderKali(root, ctx.data.guides, () => saveArchive(ctx.data.guideArchive, 'CTFKit-Kali-samples.zip'));
+      break;
     case 'resources': renderResources(root, ctx.data); break;
     case 'profile': renderProfile(root, ctx); break;
   }

@@ -1,4 +1,4 @@
-const CACHE = 'ctfkit-pages-1fd836cede74';
+const CACHE = 'ctfkit-pages-3f8608995ee3';
 const root = new URL(self.registration.scope);
 const app = new URL('index.html', root);
 const assets = ['manifest.webmanifest', 'icons/ctfkit-180.png', 'icons/ctfkit-192.png', 'icons/ctfkit-512.png']

@@ -64,9 +64,10 @@ def crc32_checksum(data):
     return f"{zlib.crc32(data) & 0xffffffff:08x}"
 
 
-def derive_test_key(passphrase, salt):
+def derive_test_key(passphrase, salt, rounds=200_000):
     """Derive a 32-byte PBKDF2-HMAC-SHA256 key with known inputs."""
-    rounds = 200_000
+    if rounds < 1:
+        raise ValueError("迭代次数必须为正整数")
     native = getattr(hashlib, "pbkdf2_hmac", None)
     if native is not None:
         return native("sha256", passphrase, salt, rounds).hex()

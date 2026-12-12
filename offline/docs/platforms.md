@@ -1,6 +1,6 @@
 # Windows、iOS、Android 与 Linux
 
-本次 v0.3.7 发布 Android、iOS 开发包和离线 HTML。两个移动端均内嵌相同的工作区。Windows 与 Linux 桌面安装包仍为 v0.3.0，可在桌面浏览器中打开最新 HTML。
+本次 v0.3.8 发布 Android、iOS 开发包和离线 HTML。两个移动端均内嵌相同的工作区。Windows 与 Linux 桌面安装包仍为 v0.3.0，可在桌面浏览器中打开最新 HTML。
 
 | 系统 | 包 | 打开方式 |
 |---|---|---|
@@ -10,7 +10,7 @@
 | iPhone / iPad | Safari 主屏幕版 | 在 Safari 打开在线工具包，从分享菜单选择「添加到主屏幕」。从主屏幕联网打开一次，手机点「更多」核对缓存状态，然后断网重开验证 |
 | Apple 原生开发包 | `CTFKit-iOS-Simulator.zip` 与 `CTFKit-iOS-unsigned.ipa` | 模拟器包在 Mac 的 Xcode Simulator 中打开。真机 IPA 是无签名开发包，需要适配该设备的 Apple 签名和配置描述文件 |
 
-[移动端 v0.3.7](https://github.com/DeepShawn/CTF/releases/tag/v0.3.7) · [桌面端 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0) · [在线工具包](https://deepshawn.github.io/CTF/)
+[移动端 v0.3.8](https://github.com/DeepShawn/CTF/releases/tag/v0.3.8) · [桌面端 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0) · [在线工具包](https://deepshawn.github.io/CTF/)
 
 原生 iOS 应用使用 SwiftUI。iOS 26 上的底部导航采用系统 Liquid Glass，较早系统使用 SwiftUI 的常规材质。Safari 主屏幕版使用网页的半透明导航栏。
 

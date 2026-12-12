@@ -8,6 +8,8 @@ import io
 import zipfile
 from pathlib import Path
 
+from .courses import guide
+
 from examples.ctfkit_examples import analysis, basics, crypto, encoding, files, inspection
 from examples.ctfkit_examples import enumerate_data as enum
 
@@ -226,6 +228,7 @@ def script_archive(scripts, book=None):
             write(f"snippets/{script['id']}.py", script["code"])
             write(f"outputs/{script['id']}.txt", script["expected"] + "\n")
         write("LICENSE", (ROOT / "LICENSE").read_bytes())
+        write("CryptoHack 课程索引.md", guide(scripts))
         if book:
             by_id = {item["id"]: item["title"] for item in scripts}
             lines = ["# 按教材查找示例", "", "按小节号或起始页查找。示例在 snippets 目录，对照输出在 outputs 目录。"]
@@ -240,6 +243,6 @@ def script_archive(scripts, book=None):
         index = "\n".join(f"| {item['group']} | {item['title']} | `snippets/{item['id']}.py` |" for item in scripts)
         write("README.md", "# CTFKit 示例代码\n\n在解压目录运行 `python3 snippets/base64.py`。"
               "每个样例自带输入，对照 `outputs` 下的同名文本即可复核结果。"
-              "可从 `ctfkit_examples` 导入函数。所有示例使用 Python 3 标准库。按章节查找可打开「教材索引.md」。\n\n"
+              "可从 `ctfkit_examples` 导入函数。所有示例使用 Python 3 标准库。按教材查找请打开「教材索引.md」，按课程查找请打开「CryptoHack 课程索引.md」。\n\n"
               "| 分类 | 示例 | 文件 |\n| --- | --- | --- |\n" + index + "\n")
     return base64.b64encode(stream.getvalue()).decode("ascii")

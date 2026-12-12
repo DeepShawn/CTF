@@ -47,8 +47,8 @@ android {
         applicationId = "com.ctfkit.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.3.7"
+        versionCode = 8
+        versionName = "0.3.8"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }   // 真机 + 模拟器
     }
     buildFeatures { compose = true }

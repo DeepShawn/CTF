@@ -1,54 +1,29 @@
-<h1 align="center">CTFKit（暂名）</h1>
+# CTFKit
 
-<p align="center">面向 Web、Android 与 iOS 的 CTF 工具包：开箱可用，讲清原理，适合初学者</p>
+面向初学者的中文 CTF 工具包。下载一个 HTML 文件即可断网学习和运算。工具、样本、Python 运行时和 Kali 手册均已内置。
 
-<p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-0F6B63.svg"></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-0.1.0-B7862B.svg">
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Web%20%7C%20Android%20%7C%20iOS-1F1B16.svg">
-  <img alt="Python" src="https://img.shields.io/badge/python-2.7%20%7C%203-3D6B1C.svg">
-</p>
+[在线使用](https://deepshawn.github.io/CTF/) · [下载离线 HTML](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit.html) · [最新发布与校验值](https://github.com/DeepShawn/CTF/releases/latest) · [四端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)
 
----
+## 第一次使用
 
-> **在线使用：<https://deepshawn.github.io/CTF/>**（v0.1，打开即用，计算全部在浏览器中完成）
+1. 打开 [教材目录](https://deepshawn.github.io/CTF/#/book)，按小节号、页码或关键词搜索。226 个小节会分别载入对应的工具、输入与观察提示。
+2. 在 [已知明文演算](https://deepshawn.github.io/CTF/#/book/known) 切换重复假设，观察哪些字节能被推算。进入示例可以查看每一步的算法与变量。
+3. 赛前把单文件保存到本机。断网打开后，先用 Base64 示例确认能看到 Hello。
 
-## 简介
+## 版本和源码
 
-CTFKit 是一个 CTF（夺旗赛）工具包。它按参考教材的章节编排，覆盖安全杂项、隐写术、密码学、Web、逆向、PWN 与工业控制系统安全等方向：
+网页版与单文件共用 [offline](offline/) 中的发布源码，包括 134 个工具、124 段 Python 示例和 30 项 Kali 手册。阅读[离线说明](offline/docs/portable.md)或下载[代码库](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-snippets.zip)与[手册样本](https://github.com/DeepShawn/CTF/releases/latest/download/CTFKit-Kali-samples.zip)。
 
-- **三端一致**：Web、Android、iOS 使用同一份 Python 算法代码与同一套 [TesseraUI](https://github.com/DeepShawn/TesseraUI) 界面设计；
-- **开箱可用**：Web 版打开即用，App 离线可用；电脑上用一条 Docker 命令即可获得装好 Python 2.7 与 Python 3 的完整环境；
-- **讲清原理**：每个工具附原理讲解与可运行、可修改的 Python 代码。
-
-## 快速开始
-
-| 方式 | 用法 |
-|---|---|
-| **网页** | 打开 <https://deepshawn.github.io/CTF/>。首次使用需下载约 10 MB 的 Python 运行环境，之后可离线使用 |
-| **Docker 完整环境** | `docker run -it --rm -v "$PWD:/work" ghcr.io/deepshawn/ctfkit:lite`，Python 2.7 与 Python 3 并存，见 [env/docker](env/docker/README.md) |
-| **命令行** | `cd core && pip install . && ctfkit list`，只需 Python 3.8+，见 [core](core/README.md) |
-| Android / iOS | 计划在 v0.3、v0.4 推出 |
-
-v0.1 包含教材 1.1 编码、3.1 古典密码、3.4 哈希三部分，共 42 个工具。每个工具都附原理讲解，网页中可以直接查看它实际运行的 Python 代码。
-
-## 目录
-
-| 目录 | 内容 |
-|---|---|
-| [core/](core/) | Python 包 `ctfkit`：全部工具算法、命令行、单元测试 |
-| [apps/web/](apps/web/) | Web 版（TesseraUI + Pyodide），由 `scripts/build_web.py` 构建 |
-| [env/docker/](env/docker/) | Docker 完整环境 |
-| [plan/](plan/) | 计划文档与讲解示例 |
-| vendor/TesseraUI | 界面库（Git 子模块，固定在 v0.6.0） |
-
-本地运行 Web 版：
+在仓库根目录使用 Python 3 和 Node.js 构建。首次构建需要联网下载固定版本的打包依赖。
 
 ```bash
-git clone --recursive https://github.com/DeepShawn/CTF.git && cd CTF
+python3 scripts/build_portable.py
 python3 scripts/build_web.py
-python3 -m http.server -d dist/site 8000     # 浏览器打开 http://localhost:8000
 ```
+
+单文件生成在 `dist/CTFKit.html`，分文件网页生成在 `dist/site`。要单独运行离线版测试，请进入 `offline` 目录，执行 `python3 -m unittest discover -s tests -v`。
+
+原有的 [核心库](core/)、[应用源码](apps/) 和 [开发环境](env/docker/) 保留在原目录。下面的计划文档记录早期设计。当前工具与样例以 [发布版说明](offline/README.md) 为准。
 
 ## 计划文档
 

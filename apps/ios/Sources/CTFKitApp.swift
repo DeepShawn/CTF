@@ -3,16 +3,21 @@ import UIKit
 
 enum WorkspacePage: String, CaseIterable, Identifiable {
     case tools = ""
-    case learn, scripts, kali, resources, profile
+    case python, book, scripts, learn, kali, resources, profile
+
+    static let primary: [Self] = [.tools, .python, .book, .scripts]
+    static let secondary: [Self] = [.learn, .kali, .resources, .profile]
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .tools: "工具"
-        case .learn: "学习"
+        case .python: "Python"
+        case .book: "教材目录"
+        case .learn: "赛前学习"
         case .scripts: "代码库"
-        case .kali: "指南"
+        case .kali: "Kali 指南"
         case .resources: "资源"
         case .profile: "我的"
         }
@@ -21,9 +26,11 @@ enum WorkspacePage: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .tools: "wrench.and.screwdriver"
-        case .learn: "book.closed"
+        case .python: "terminal"
+        case .book: "book.closed"
+        case .learn: "graduationcap"
         case .scripts: "curlybraces"
-        case .kali: "terminal"
+        case .kali: "doc.text"
         case .resources: "link"
         case .profile: "person.crop.circle"
         }
@@ -50,7 +57,6 @@ struct WorkspaceView: View {
                 WorkspaceSurface(browser: browser)
             }
         }
-            .ignoresSafeArea(edges: .top)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 navigationDock
                     .padding(.horizontal, 10)
@@ -75,26 +81,37 @@ struct WorkspaceView: View {
         }
     }
 
+    private func dockItem(_ title: String, _ symbol: String, selected: Bool) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+            Text(title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 48)
+        .foregroundStyle(selected ? Color.accentColor : Color.primary)
+        .background(selected ? Color.accentColor.opacity(0.14) : Color.clear, in: Capsule())
+        .contentShape(Capsule())
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     private var dock: some View {
         HStack(spacing: 2) {
-            ForEach(WorkspacePage.allCases) { page in
-                Button {
-                    browser.open(page)
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: page.symbol)
-                            .font(.system(size: 16, weight: .semibold))
-                        Text(page.title)
-                            .font(.caption2.weight(.medium))
-                    }
-                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 44)
-                    .foregroundStyle(browser.page == page ? Color.accentColor : Color.primary)
-                    .background(browser.page == page ? Color.accentColor.opacity(0.14) : Color.clear, in: Capsule())
-                    .contentShape(Capsule())
+            ForEach(WorkspacePage.primary) { page in
+                Button { browser.open(page) } label: {
+                    dockItem(page.title, page.symbol, selected: browser.page == page)
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(browser.page == page ? .isSelected : [])
             }
+            Menu {
+                ForEach(WorkspacePage.secondary) { page in
+                    Button { browser.open(page) } label: {
+                        Label(page.title, systemImage: page.symbol)
+                    }
+                }
+            } label: {
+                dockItem("更多", "ellipsis", selected: WorkspacePage.secondary.contains(browser.page))
+            }
+            .buttonStyle(.plain)
         }
         .frame(maxWidth: 560)
     }

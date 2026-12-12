@@ -214,7 +214,7 @@ export function renderBook(root, ctx, detail) {
     chapter = '';
     search.value = '';
     update();
-    search.focus();
+    if (matchMedia('(pointer: fine)').matches) search.focus({preventScroll: true});
   };
   search.addEventListener('input', update);
   update();

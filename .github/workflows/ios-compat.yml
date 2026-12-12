@@ -1,0 +1,38 @@
+name: 发布 v0.3.7 未签名 iOS 兼容包
+
+on:
+  push:
+    branches: [releases/v0.3.7-ios-compat]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: 验证按文件头导入
+        run: python3 -m unittest discover -s tests -p 'test_ios_compat.py' -v
+      - name: 获取发布的真机包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.3.7 -p CTFKit-iOS-unsigned.ipa
+          echo 'd630eb3e6c47a8e3e2e6ae473efdda568654ae547809e26e45eb73848eb96a32  CTFKit-iOS-unsigned.ipa' | sha256sum --check
+      - name: 保留应用与执行权限，验证兼容包
+        run: |
+          python3 scripts/package_ios_compat.py CTFKit-iOS-unsigned.ipa dist
+          cd dist
+          echo 'f3200abeef2d303999554f3bbc710f7704a7fb7f3fef755d3c3d1aaee433228e  CTFKit-iOS-unsigned-compat.ipa' | sha256sum --check
+          sha256sum --check SHA256SUMS-iOS-compat.txt
+          unzip -tq CTFKit-iOS-unsigned-compat.ipa
+          unzip -p CTFKit-iOS-unsigned-compat.zip | cmp - CTFKit-iOS-unsigned-compat.ipa
+      - name: 追加三个附件，保留原有文件
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v0.3.7 dist/CTFKit-iOS-unsigned-compat.zip dist/CTFKit-iOS-unsigned-compat.ipa dist/SHA256SUMS-iOS-compat.txt

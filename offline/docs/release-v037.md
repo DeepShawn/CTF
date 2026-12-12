@@ -1,6 +1,7 @@
 ## 在手机上使用 CTFKit
 
-- **Android**　[下载已签名的 APK](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-Android.apk)，在系统「文件」里打开安装。支持 Android 7.0 及以上的 ARM64 和 x86-64 设备。新版独立安装，保留 v0.3.0 调试版及其数据。建议赛前更新系统 WebView。
+- **未签名包**　[Android 原始 APK](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-Android-unsigned.apk) · [iOS 真机 IPA](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-iOS-unsigned.ipa)。两个原始安装包均未签名，普通设备需要自行签名后才能安装。Android 未签名包还调整了系统状态栏与底部手势区的间距。
+- **Android 直接安装**　[下载已生成的 APK](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-Android.apk)，在系统「文件」里打开安装。支持 Android 7.0 及以上的 ARM64 和 x86-64 设备。新版独立安装，保留 v0.3.0 调试版及其数据。建议赛前更新系统 WebView。该包来自[首次构建源码](https://github.com/DeepShawn/CTF/commit/4e55d282b251bae7454566e8552bedfd78f9921a)。部分 Android 15 设备上状态图标可能和工作台顶栏重叠，遇到此情况也可以用浏览器打开 Pages。
 - **iPhone 和 iPad**　用 Safari 打开 [CTFKit](https://deepshawn.github.io/CTF/)，点「分享」→「添加到主屏幕」。从主屏幕联网打开一次，在手机底部点「更多」，等到「离线缓存已就绪」，再断网重开并运行 Base64 示例。看到 Hello 即可。
 - **iOS 原生包**　支持 iOS 17 起的设备，iOS 26 使用系统 Liquid Glass 导航。[真机 IPA](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-iOS-unsigned.ipa) 未签名，需要 Apple 签名及相应描述文件才能安装。另附 [Xcode 源码包](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit-iOS-Source.zip)和模拟器包。
 - **电脑**　[离线 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.7/CTFKit.html) 可直接用现代浏览器打开。[Windows 与 Linux 桌面版](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0) 保留在 v0.3.0。

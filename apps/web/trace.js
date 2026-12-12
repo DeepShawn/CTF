@@ -121,7 +121,7 @@ function wrap(context, text, width) {
   return lines;
 }
 
-function saveStep(panel, tool, step, index, count) {
+export function saveStep(panel, tool, step, index, count) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const style = getComputedStyle(panel);

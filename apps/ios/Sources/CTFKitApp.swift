@@ -3,10 +3,10 @@ import UIKit
 
 enum WorkspacePage: String, CaseIterable, Identifiable {
     case tools = ""
-    case python, book, scripts, learn, kali, resources, profile
+    case python, book, scripts, learn, courses, kali, resources, profile
 
     static let primary: [Self] = [.tools, .python, .book, .scripts]
-    static let secondary: [Self] = [.learn, .kali, .resources, .profile]
+    static let secondary: [Self] = [.courses, .learn, .kali, .resources, .profile]
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum WorkspacePage: String, CaseIterable, Identifiable {
         case .tools: "工具"
         case .python: "Python"
         case .book: "教材目录"
+        case .courses: "CryptoHack 课程"
         case .learn: "赛前学习"
         case .scripts: "代码库"
         case .kali: "Kali 指南"
@@ -28,6 +29,7 @@ enum WorkspacePage: String, CaseIterable, Identifiable {
         case .tools: "wrench.and.screwdriver"
         case .python: "terminal"
         case .book: "book.closed"
+        case .courses: "books.vertical"
         case .learn: "graduationcap"
         case .scripts: "curlybraces"
         case .kali: "doc.text"

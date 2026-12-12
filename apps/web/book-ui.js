@@ -197,7 +197,7 @@ export function renderBook(root, ctx, detail) {
               ${t.tools.length ? `<h3 class="ts-caption ts-secondary">本节相关工具</h3><div class="study-actions">${t.tools
                 .map(k => link(toolHref(k), ctx.tools.get(k).title)).join('')}</div>` : ''}
               ${t.scripts.length ? `<h3 class="ts-caption ts-secondary">Python 代码</h3><div class="book-code">${t.scripts
-                .map(k => `<a class="ts-link" href="#/scripts/${k}">${esc(snippets.get(k).title)}</a>`).join('')}</div>` : ''}
+                .map(k => `<a class="ts-link" href="#/${snippets.get(k).course ? 'courses' : 'scripts'}/${k}">${esc(snippets.get(k).title)}</a>`).join('')}</div>` : ''}
             </div>
           </details>`;
         }).join('')}</section>`;

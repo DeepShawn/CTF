@@ -212,5 +212,6 @@ def build_book(available, scripts):
     for topic in TOPICS:
         sections = [{**row, **links[row["id"]]} for row in topic["sections"]]
         tools = dict.fromkeys([k for k in topic["tools"] if k in available] + [row["tool"] for row in sections])
-        topics.append(dict(topic, tools=list(tools), sections=sections))
+        extra = [s["id"] for s in scripts if s.get("topic") == topic["id"]]
+        topics.append(dict(topic, tools=list(tools), sections=sections, scripts=topic["scripts"] + extra))
     return {"chapters": CHAPTERS, "topics": topics}

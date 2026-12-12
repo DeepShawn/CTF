@@ -2,7 +2,7 @@ name: 打包并验证移动版离线工作区
 
 on:
   push:
-    branches: [releases/v0.3.7]
+    branches: [releases/v0.3.8]
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: write
     env:
-      TAG: v0.3.7
+      TAG: v0.3.8
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,14 +38,28 @@ jobs:
         run: |
           identifier=$(xcrun simctl list devices available --json | python3 -c 'import json,sys; print(next(d["udid"] for k,l in reversed(list(json.load(sys.stdin)["devices"].items())) if "iOS-26" in k for d in l if d["name"].startswith("iPhone")))')
           xcrun simctl boot "$identifier"
+      - name: 取出仓库中已验证的兼容封装脚本
+        uses: actions/checkout@v5
+        with:
+          ref: 7b7eb64dfe81ab97768e22c6800c3eb0795c1f79
+          persist-credentials: false
+          path: packaging
+          sparse-checkout: scripts/package_ios_compat.py
+          sparse-checkout-cone-mode: false
       - name: 生成设备包和模拟器包
         run: bash apps/ios/build.sh dist/CTFKit.html dist/ios
         timeout-minutes: 8
+      - name: 制作可直接读取本地文件头的未签名设备包和兼容 ZIP
+        run: |
+          python3 packaging/scripts/package_ios_compat.py dist/ios/CTFKit-iOS-unsigned.ipa dist/ios
+          cd dist/ios
+          shasum -a 256 -c SHA256SUMS-iOS-compat.txt
+          unzip -p CTFKit-iOS-unsigned-compat.zip | cmp - CTFKit-iOS-unsigned-compat.ipa
       - name: 核对应用版本与离线工作区
         run: |
           for app in dist/ios/{device,simulator}/Build/Products/Release-iphone*/CTFKit.app; do
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "${TAG#v}"
-            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = '7'
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = '8'
             cmp "$app/CTFKit.html" dist/CTFKit.html
           done
       - name: iOS 26 模拟器启动测试
@@ -61,8 +75,9 @@ jobs:
           cp dist/CTFKit.html dist/CTFKit-iOS-Source/dist/
           cd dist
           zip -qr CTFKit-iOS-Source.zip CTFKit-iOS-Source
-          cp ios/CTFKit-iOS-unsigned.ipa ios/CTFKit-iOS-Simulator.zip .
+          cp ios/CTFKit-iOS-unsigned-compat.ipa CTFKit-iOS-unsigned.ipa
+          cp ios/CTFKit-iOS-unsigned-compat.zip ios/CTFKit-iOS-Simulator.zip .
           gh release download "$TAG" -p 'CTFKit-Android*.apk' -p 'CTFKit-snippets.zip' -p 'CTFKit-Kali-samples.zip'
           grep -v 'CTFKit-iOS-' SHA256SUMS.txt | shasum -a 256 -c -
           shasum -a 256 CTFKit.html CTFKit-*.zip CTFKit-Android.apk CTFKit-Android-unsigned.apk CTFKit-iOS-unsigned.ipa > SHA256SUMS.txt
-          gh release upload "$TAG" CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip CTFKit-iOS-Source.zip SHA256SUMS.txt --clobber
+          gh release upload "$TAG" CTFKit-iOS-unsigned.ipa CTFKit-iOS-Simulator.zip CTFKit-iOS-Source.zip CTFKit-iOS-unsigned-compat.zip SHA256SUMS.txt --clobber

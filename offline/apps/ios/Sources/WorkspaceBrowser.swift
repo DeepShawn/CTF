@@ -106,7 +106,17 @@ final class WorkspaceBrowser: NSObject, ObservableObject, WKNavigationDelegate, 
                 window.ctfkitTestStarted = true;
                 demo.click();
               }
-              return document.getElementById('output')?.textContent.includes('Hello') ? 'ready' : 'waiting';
+              if (document.getElementById('output')?.textContent.includes('Hello')) {
+                location.hash = '#/courses/ch-intro-10';
+                return 'waiting';
+              }
+              const run = document.getElementById('ch-run');
+              if (run && !window.ctfkitLessonStarted) {
+                window.ctfkitLessonStarted = true;
+                run.click();
+              }
+              const result = document.getElementById('ch-output')?.textContent || '';
+              return result.includes('ABC') && result.includes('HELLO!') ? 'ready' : 'waiting';
             })()
             """
         webView.evaluateJavaScript(probe) { [weak self] result, _ in

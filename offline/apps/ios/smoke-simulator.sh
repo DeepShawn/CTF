@@ -24,7 +24,7 @@ xcrun simctl launch "$identifier" "$bundle_id" --ctfkit-smoke-test
 container=$(xcrun simctl get_app_container "$identifier" "$bundle_id" data)
 for attempt in {1..48}; do
     if [ -f "$container/Library/Caches/ctfkit-smoke" ]; then
-        echo 'iOS 26 模拟器已启动，离线 Python 成功解码并返回 Hello。'
+        echo 'iOS 26 模拟器已启动，离线 Python 已解码 Hello 并跑通入门第 10 节。'
         exit 0
     fi
     sleep 3

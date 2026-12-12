@@ -8,7 +8,7 @@ const group = '[data-filter-group]';
 export function rememberView(view) {
   if (!current) return;
   const scroll = document.scrollingElement.scrollTop;
-  const listing = /^#\/(book|kali|scripts|learn|resources)(\/|$)/.test(current);
+  const listing = /^#\/(book|kali|scripts|learn|courses|resources)(\/|$)/.test(current);
   const state = {scroll};
   if (listing) {
     state.query = view.querySelector(filter)?.value;

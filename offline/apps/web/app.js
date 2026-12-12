@@ -91,6 +91,9 @@ function renderSidebar(q = '') {
   const nav = $('#side-nav');
   const cur = location.hash === '#/python' ? 'python' : currentToolId();
   let html = `<a class="ts-sidebar-item" href="#/"${!location.hash || location.hash === '#/' ? ' aria-current="page"' : ''}><i data-icon="home"></i><span class="ts-sidebar-label">工具首页</span></a>`;
+  if (!q || 'cryptohack 密码学 课程'.includes(q.toLowerCase())) {
+    html += `<a class="ts-sidebar-item" href="#/courses"${location.hash.startsWith('#/courses') ? ' aria-current="page"' : ''}><i data-icon="key"></i><span class="ts-sidebar-label">CryptoHack 课程</span></a>`;
+  }
   for (const [cat, meta] of Object.entries(manifest.categories)) {
     const tools = manifest.tools.filter((t) => t.category === cat && toolMatches(t, q));
     if (!tools.length) continue;
@@ -136,6 +139,7 @@ function renderHome() {
       </div>
       <aside class="hero-shortcuts" aria-label="快速开始">
         <h2>快速开始</h2>
+        <a href="#/courses"><span><strong>CryptoHack 课程</strong><small>5 门课 · 64 节讲解、示例与回放</small></span><span aria-hidden="true">→</span></a>
         <a href="#/python"><span><strong>Python 工作台</strong><small>写脚本、读文件、逐行查看变量</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/encoding.magic"><span><strong>一段文字</strong><small>检查 Base64、十六进制等常见表示</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/forensics.filetype"><span><strong>一个文件</strong><small>读文件签名，确认文件格式</small></span><span aria-hidden="true">→</span></a>
@@ -172,7 +176,10 @@ function renderHome() {
     const lesson = lessons.get(q);
     $('#home-lesson').innerHTML = lesson ? `<a class="lesson-jump" href="${toolHref(lesson.tool, lesson.id)}">
       <strong>${lesson.id} ${esc(lesson.title)}</strong><span>${esc(lesson.action || '运行演示')} →</span></a>` : '';
-    let found = !!lesson;
+    const hit = q && study.scripts.find(s => s.course && [s.original, s.title.slice(5), s.id].some(name => name.toLowerCase() === q.toLowerCase()));
+    if (hit) $('#home-lesson').innerHTML += `<a class="lesson-jump" href="#/courses/${hit.id}"><strong>${esc(hit.original)}</strong><span>CryptoHack · ${esc(hit.title)} →</span></a>`;
+    else if (/^(cryptohack|课程)$/i.test(q)) $('#home-lesson').innerHTML += '<a class="lesson-jump" href="#/courses"><strong>CryptoHack 课程</strong><span>打开目录 →</span></a>';
+    let found = !!$('#home-lesson').firstChild;
     for (const sec of view.querySelectorAll('.cat')) {
       let n = 0;
       sec.querySelectorAll('.tool-card').forEach((card) => {
@@ -465,7 +472,7 @@ function renderTool(id, lesson) {
   }
   const prefix = 'f-' + t.id.replace(/\W/g, '-');
   const cat = manifest.categories[t.category];
-  const related = study.scripts.filter(script => script.tool === t.id && (!lesson?.id.startsWith('kpa-') || script.id === lesson.id));
+  const related = study.scripts.filter(script => !script.course && script.tool === t.id && (!lesson?.id.startsWith('kpa-') || script.id === lesson.id));
   const knownTool = related.some(item => item.knownIndex != null);
   const showKnown = knownTool || ['modern.xor_single', 'modern.xor', 'classical.caesar', 'classical.affine',
     'classical.vigenere', 'classical.hill'].includes(id) || lesson?.id === '1.5.4';
@@ -766,7 +773,7 @@ function route() {
     }
   }
   const [, section, detail] = location.hash.split('/');
-  const tabs = {python: 'Python 工作台', learn: '学习', book: detail === 'enum' ? '爆破与枚举' : detail === 'known' ? '已知明文攻击' : '教材目录', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
+  const tabs = {courses: 'CryptoHack 课程', python: 'Python 工作台', learn: '学习', book: detail === 'enum' ? '爆破与枚举' : detail === 'known' ? '已知明文攻击' : '教材目录', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
   const active = !id && Object.hasOwn(tabs, section) ? section : 'tools';
   document.querySelectorAll('[data-section]').forEach(link => {
     if (link.dataset.section === active) link.setAttribute('aria-current', 'page');
@@ -784,7 +791,7 @@ function route() {
     Tessera.init(view);
   } else renderHome();
   renderSidebar($('#side-search').value.trim());
-  $('#mobile-more').toggleAttribute('data-active', ['learn', 'kali', 'resources', 'profile'].includes(active));
+  $('#mobile-more').toggleAttribute('data-active', ['learn', 'courses', 'kali', 'resources', 'profile'].includes(active));
   restoreView(view);
 }
 

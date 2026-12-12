@@ -1,0 +1,35 @@
+name: 网页与离线 HTML 发布
+
+on:
+  push:
+    branches: [releases/v0.3.5]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: 验证离线目录、算法和样例
+        run: python3 -m unittest discover -s tests -v
+      - name: 生成离线 HTML、代码库与手册样本
+        run: |
+          python3 scripts/build_portable.py
+          python3 scripts/build_study.py dist/study.json --archives dist
+      - name: 发布离线工作区
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.3.5 > /dev/null 2>&1; then exit 0; fi
+          (cd dist && sha256sum CTFKit.html CTFKit-snippets.zip CTFKit-Kali-samples.zip > SHA256SUMS.txt)
+          gh release create v0.3.5 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
+            --title 'CTFKit v0.3.5 · 离线工具包合并发布' --target "$GITHUB_SHA" --latest \
+            --notes '网页版和 HTML 单文件已合并到仓库的 offline 目录。本版同步网页、代码库和手册样本的版本入口。下载 CTFKit.html 即可离线打开，包含 134 个工具、226 个小节入口、124 段 Python 示例和 30 项 Kali 手册。已知明文专题含 7 个演示，支持逐步查看变量和导出截图。SHA256SUMS.txt 可用于核对三个下载文件。[教材目录](https://deepshawn.github.io/CTF/#/book) · [已知明文专题](https://deepshawn.github.io/CTF/#/book/known) · [多端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'

@@ -1,0 +1,12 @@
+{
+  "name": "ctfkit-desktop",
+  "productName": "CTFKit",
+  "version": "0.3.0",
+  "description": "CTFKit 离线工具包",
+  "main": "main.cjs",
+  "private": true,
+  "license": "MIT",
+  "devDependencies": {
+    "@electron/packager": "20.3.1"
+  }
+}

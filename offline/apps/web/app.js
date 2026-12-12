@@ -88,7 +88,7 @@ function toolMatches(t, q) {
 
 function renderSidebar(q = '') {
   const nav = $('#side-nav');
-  const cur = currentToolId();
+  const cur = location.hash === '#/python' ? 'python' : currentToolId();
   let html = `<a class="ts-sidebar-item" href="#/"${!location.hash || location.hash === '#/' ? ' aria-current="page"' : ''}><i data-icon="home"></i><span class="ts-sidebar-label">工具首页</span></a>`;
   for (const [cat, meta] of Object.entries(manifest.categories)) {
     const tools = manifest.tools.filter((t) => t.category === cat && toolMatches(t, q));
@@ -133,6 +133,7 @@ function renderHome() {
       </div>
       <aside class="hero-shortcuts" aria-label="快速开始">
         <h2>快速开始</h2>
+        <a href="#/python"><span><strong>Python 工作台</strong><small>写脚本、读文件、逐行查看变量</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/encoding.magic"><span><strong>一段文字</strong><small>检查 Base64、十六进制等常见表示</small></span><span aria-hidden="true">→</span></a>
         <a href="#/tool/forensics.filetype"><span><strong>一个文件</strong><small>读文件签名，确认文件格式</small></span><span aria-hidden="true">→</span></a>
         <a href="#/book/enum"><span><strong>爆破与枚举</strong><small>从 XOR、古典密码到图像位流</small></span><span aria-hidden="true">→</span></a>
@@ -390,7 +391,7 @@ function transferable(output) {
 
 function handoff(current, payload) {
   const targets = manifest.tools.filter(t => {
-    if (t.id === current || !canChain(t)) return false;
+    if (!t.inputs?.length || t.id === current || !canChain(t)) return false;
     const type = t.inputs[0].type;
     return payload.type === 'file' ? type === 'file' : type === 'text' || type === 'string';
   });
@@ -436,6 +437,7 @@ function lessonHeader(lesson) {
     </div>
     <h2>${lesson.id} ${esc(lesson.title)} · ${esc(lesson.action)}</h2>
     <p>${esc(lesson.hint)}</p>
+    ${lesson.id === '0.4.1' ? '<a class="ts-link" href="#/python">打开 Python 工作台</a>' : ''}
   </section>`;
 }
 
@@ -760,7 +762,7 @@ function route() {
     }
   }
   const [, section, detail] = location.hash.split('/');
-  const tabs = {learn: '学习', book: detail === 'enum' ? '爆破与枚举' : detail === 'known' ? '已知明文攻击' : '教材目录', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
+  const tabs = {python: 'Python 工作台', learn: '学习', book: detail === 'enum' ? '爆破与枚举' : detail === 'known' ? '已知明文攻击' : '教材目录', scripts: '代码库', kali: 'Kali 指南', resources: '资源', profile: '我的'};
   const active = !id && Object.hasOwn(tabs, section) ? section : 'tools';
   document.querySelectorAll('[data-section]').forEach(link => {
     if (link.dataset.section === active) link.setAttribute('aria-current', 'page');
@@ -771,6 +773,7 @@ function route() {
     setTitle(tabs[section]);
     routeCleanup = renderStudy(view, section, detail, {
       tools: toolsById, data: study, licenses: inline?.licenses, runner: inline?.runner, flowchart: flowchartHtml, openTool,
+      openPython: code => { scriptDraft = code; location.hash = '#/python'; },
       settings: () => Tessera.openDialog($('#settings')), init: node => Tessera.init(node),
     }, scriptDraft);
     scriptDraft = null;
@@ -802,7 +805,11 @@ async function main() {
     Tessera.init(view);
     return;
   }
-  manifest.tools.push(qrTool, videoTool);
+  manifest.tools.push(qrTool, videoTool, {
+    id: 'python', category: 'misc', title: 'Python 工作台', chapter: '0.4.1',
+    summary: '编写和运行 Python 脚本，使用交互终端，读写文件并逐行回放变量。',
+    keywords: ['py', 'python3', 'IDE', 'REPL', '解释器', '编程', '运行器', '代码编辑器', '调试'],
+  });
   manifest.tools.forEach((t) => toolsById.set(t.id, t));
   for (const ordered of [study.book.topics.flatMap(topic => topic.sections), study.scripts.filter(item => item.knownIndex != null)]) {
     ordered.forEach((item, index) => lessons.set(item.id, {...item, prev: ordered[index-1], next: ordered[index+1]}));

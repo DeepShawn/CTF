@@ -83,6 +83,7 @@ def build(output, directory, esbuild=None):
     vendor = ROOT / "vendor" / "TesseraUI"
     licenses["TesseraUI"] = (vendor / "LICENSE").read_text(encoding="utf-8")
     licenses["二维码组件"] = (ROOT / "apps" / "web" / "vendor" / "QR-LICENSES.txt").read_text(encoding="utf-8")
+    licenses["CodeMirror"] = (ROOT / "apps/web/vendor/CodeMirror-LICENSES.txt").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="ctfkit-portable-") as temp:
         stage = Path(temp)
         manifest, archive = package_archive(stage)
@@ -93,12 +94,14 @@ def build(output, directory, esbuild=None):
         worker = bootstrap.split("//# sourceMappingURL=", 1)[0] + "\n" + js_bundle(web, "portable-worker.js", esbuild)
         runtime["ctfkit.zip"] = archive
         data = {"manifest": manifest, "worker": worker, "licenses": licenses,
+                "session": (web / "python-session.py").read_text(encoding="utf-8"),
                 "runner": (ROOT / "env" / "runner.py").read_text(encoding="utf-8"),
                 "assets": {name: base64.b64encode(blob).decode("ascii") for name, blob in runtime.items()}}
         sys.path.insert(0, str(ROOT))
         from content.study import build_study
         data["study"] = build_study({item["id"] for item in manifest["tools"]} | {"stego.qr", "stego.video"})
-        css = (web / "tessera" / "tessera.css").read_text(encoding="utf-8") + "\n" + (web / "app.css").read_text(encoding="utf-8")
+        styles = ("tessera/tessera.css", "app.css", "python.css")
+        css = "\n".join((web / name).read_text(encoding="utf-8") for name in styles)
         html = (web / "index.html").read_text(encoding="utf-8")
         html = re.sub(r"^<link [^\n]+>\n", "", html, flags=re.M)
         html = html.replace("</head>", f'<meta http-equiv="Content-Security-Policy" content="{CSP}"><style>{css}</style></head>')
@@ -107,7 +110,7 @@ def build(output, directory, esbuild=None):
         html = html.replace('<script type="module" src="app.js"></script>', scripts)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(html, encoding="utf-8")
-        return len(manifest["tools"]) + 2, len(data["study"]["scripts"]), len(data["study"]["guides"])
+        return len(manifest["tools"]) + 3, len(data["study"]["scripts"]), len(data["study"]["guides"])
 
 
 if __name__ == "__main__":

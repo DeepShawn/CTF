@@ -5,7 +5,7 @@ export function makeWorker(kind = 'tools') {
   if (!bundle) return new Worker('worker.js', {type: 'module', name: kind});
   workerURL ??= URL.createObjectURL(new Blob([bundle.worker], {type: 'text/javascript'}));
   const worker = new Worker(workerURL, {name: kind});
-  worker.postMessage({assets: bundle.assets, kind});
+  worker.postMessage({assets: bundle.assets, kind, session: kind === 'workspace' ? bundle.session : undefined});
   return worker;
 }
 
@@ -20,6 +20,10 @@ export class Python {
     this.pending = new Map();
     this.seq = 0;
     this.worker.onmessage = ({data}) => {
+      if (data.event) {
+        if (this.pending.has(data.id)) this.onEvent?.(data);
+        return;
+      }
       const resolve = this.pending.get(data.id);
       this.pending.delete(data.id);
       resolve?.(data);
@@ -35,6 +39,10 @@ export class Python {
       this.pending.set(id, resolve);
       this.worker.postMessage({id, ...message});
     });
+  }
+
+  input(id, value) {
+    if (this.pending.has(id)) this.worker.postMessage({id, type: 'input', params: {value}});
   }
 
   close(error = '已停止') {

@@ -1,4 +1,5 @@
 import { esc, renderMarkdown } from './md.js';
+import { renderPython } from './python-ui.js';
 import {renderBook} from './book-ui.js';
 import { toolHref } from './routes.js';
 import { Python } from './runtime.js';
@@ -101,6 +102,7 @@ function renderScripts(root, ctx, draft, selectedId) {
         <div class="study-actions">
           <button id="script-run" class="${BUTTON} ts-primary">运行脚本</button>
           <button id="script-stop" class="${BUTTON}" disabled>停止</button>
+          <button id="script-python" class="${BUTTON}">在工作台打开</button>
           <button id="script-reset" class="${BUTTON}">恢复示例</button>
           <button id="script-save" class="${BUTTON}">保存 .py</button>
           <label class="${BUTTON} script-import">导入 .py<input id="script-load" type="file" accept=".py,text/plain,text/x-python"></label>
@@ -186,6 +188,7 @@ function renderScripts(root, ctx, draft, selectedId) {
     }
   });
   stop.addEventListener('click', () => stopScript('已停止'));
+  root.querySelector('#script-python').onclick = () => ctx.openPython(code.value);
   root.querySelector('#script-save').addEventListener('click', () => {
     saveFile(code.value, `${template.value}.py`);
   });
@@ -286,6 +289,7 @@ export function renderStudy(root, section, detail, ctx, draft) {
   switch (section) {
     case 'book': renderBook(root, ctx, detail); break;
     case 'learn': renderLearn(root, ctx); break;
+    case 'python': return renderPython(root, ctx.data.scripts, draft);
     case 'scripts': return renderScripts(root, ctx, draft, detail);
     case 'kali':
       renderKali(root, ctx.data.guides, () => saveArchive(ctx.data.guideArchive, 'CTFKit-Kali-samples.zip'));

@@ -1,11 +1,18 @@
+import { createWorkspace } from './python-worker.js';
 import { installWorker } from './worker-api.js';
 
 const ROOT = 'https://ctfkit.invalid/runtime/';
 
 self.onmessage = ({data}) => installWorker(initialize(data));
 
-async function initialize({assets, kind}) {
-  const read = (name) => Uint8Array.from(atob(assets[name]), (char) => char.charCodeAt(0));
+async function initialize({assets, kind, session}) {
+  const read = (name) => {
+    if (Uint8Array.fromBase64) return Uint8Array.fromBase64(assets[name]);
+    const raw = atob(assets[name]);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  };
   const localAssets = new Map([
     [ROOT + 'pyodide.asm.wasm', ['pyodide.asm.wasm', 'application/wasm']],
     [ROOT + 'python_stdlib.zip', ['python_stdlib.zip', 'application/zip']],
@@ -24,10 +31,12 @@ async function initialize({assets, kind}) {
     URL.revokeObjectURL(moduleURL);
   }
   const lockFileContents = JSON.parse(new TextDecoder().decode(read('pyodide-lock.json')));
-  const py = await self.loadPyodide({indexURL: ROOT, packageBaseUrl: ROOT, createPyodideModule, lockFileContents});
+  const py = await self.loadPyodide({indexURL: ROOT, packageBaseUrl: ROOT, createPyodideModule, lockFileContents,
+    ...(kind === 'workspace' ? {jsglobals: Object.create(null)} : {})});
   const version = py.runPython('import sys; sys.version.split()[0]');
   py.unpackArchive(read('ctfkit.zip'), 'zip', {extractDir: '/home/pyodide/lib'});
   py.runPython('sys.path.insert(0, "/home/pyodide/lib")');
+  if (kind === 'workspace') return {py, version, workspace: await createWorkspace(py, session)};
   if (kind === 'script') return {py, version};
   const registry = py.pyimport('ctfkit.registry');
   registry.all_tools();

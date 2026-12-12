@@ -2,10 +2,12 @@ export function installWorker(start) {
   start.catch(() => {});
   self.onmessage = async ({data: {id, type, tool, params}}) => {
     try {
-      const {py, version, registry} = await start;
+      const {py, version, registry, workspace} = await start;
       let result;
       switch (type) {
-        case 'ping': result = {ok: true, version}; break;
+        case 'ping': result = {ok: true, version, live: workspace?.live}; break;
+        case 'input': workspace.reply(id, params.value); return;
+        case 'workspace': result = await workspace.execute(id, params); break;
         case 'run': result = JSON.parse(registry.run_json(tool, JSON.stringify(params))); break;
         case 'trace': result = JSON.parse(registry.trace_json(tool, JSON.stringify(params))); break;
         case 'source': result = {ok: true, source: registry.source(tool)}; break;

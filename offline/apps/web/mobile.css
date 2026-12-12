@@ -1,0 +1,135 @@
+html, body { overflow-anchor: none; }
+.trace-panel { align-content: start; }
+/* Keep the active tab in place when switching to the short, idle step panel. */
+.explain > .panel { min-height: min(36svh, 24rem); }
+.section-tabs svg, #mobile-more { display: none; }
+#mobile-menu {
+  position: fixed; width: min(32rem, calc(100% - 20px)); max-height: 86dvh; padding: 0;
+  background: var(--ts-bg-surface); color: inherit; border: 1px solid var(--ts-border-subtle);
+  border-radius: 24px; margin: auto auto max(10px, env(safe-area-inset-bottom)); inset: auto 0 0;
+  box-shadow: 0 10px 56px #00192438;
+}
+#mobile-menu::backdrop { background: #091e2b66; }
+#mobile-menu section { padding: 1rem; }
+#mobile-menu header { display: flex; align-items: center; justify-content: space-between; padding-left: .45rem; }
+#mobile-menu h2 { margin: 0; }
+#mobile-menu button { background: transparent; border: 0; color: inherit; font-size: 1.6rem; width: 44px; height: 44px; }
+#mobile-menu nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .5rem; }
+#mobile-menu a { color: var(--ts-accent-text); font: var(--ts-font-label); display: flex; align-items: center;
+  justify-content: space-between; padding: .9rem; background: var(--ts-fill-default); border-radius: var(--ts-radius-md); }
+#mobile-menu a::after { content: "›"; font-size: 1.3rem; }
+#mobile-install { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--ts-border-subtle); }
+#mobile-install p { margin: .6rem .3rem 0; color: var(--ts-text-secondary); font: var(--ts-font-body-sm); }
+#mobile-install a { margin-top: .45rem; }
+@media (max-width: 760px) {
+  html { -webkit-text-size-adjust: 100%; scroll-padding-block: 72px 112px; }
+  .shell { min-height: 100svh; }
+  .topbar { min-height: calc(50px + env(safe-area-inset-top)); height: auto;
+    padding-block: env(safe-area-inset-top) 0; padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+  .topbar .ts-icon-button { width: 42px; height: 42px; }
+  .topbar .ts-navbar-title { font-size: 1.06rem; }
+  .topbar .ts-navbar-title:empty { display: none; }
+  .topbar:has(#page-title:empty) .py-status-text { display: inline; }
+  #view, .foot { --_margin: clamp(12px, 4vw, 22px); }
+  #view { padding-block: .8rem 1.5rem; min-width: 0; }
+  .main-col .foot { padding-bottom: calc(105px + env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
+  #view .ts-card { min-width: 0; }
+  #view .study-panel { grid-template-columns: minmax(0, 1fr); }
+  #view .study-panel > * { min-width: 0; max-width: 100%; }
+  #view :is(#video-input, #qr-image, #video-player) { width: 100%; }
+  #view .ts-input :is(input, textarea, select), #view .py-options :is(input,textarea,select),
+  #view .ts-number input, #py-command { font-size: 16px; }
+  #view .ts-input :is(input, textarea, select) { min-width: 0; max-width: 100%; }
+  #view :is(.tool-title-row, .output-head, .trace-toolbar, .record-head) { gap: .55rem; flex-wrap: wrap; }
+  .ts-title-1 { font-size: 1.6rem; line-height: 1.32; overflow-wrap: anywhere; }
+  .ts-title-2 { font-size: 1.3rem; }
+  .study-head { margin: 0 0 .8rem; }
+  .study-panel, .tool-form, .tool-output, .explain, .quick { padding: .95rem; }
+  .study-actions .ts-button, .trace-toolbar .ts-button, .actions .ts-button, .book-chapters .ts-button { min-height: 40px; }
+  .tool-layout, .editor-layout, .study-split, .start-grid, #view .known-intro { grid-template-columns: minmax(0,1fr); gap: .85rem; }
+  .tool-head { margin-bottom: .85rem; gap: .6rem; }
+  .tool-related { gap: .45rem .85rem; }
+  .tool-form .options { grid-template-columns: minmax(0,1fr); }
+  .tool-form .actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .tool-form .actions button { flex: 1; padding-inline: .6rem; white-space: nowrap; }
+  .tool-output { min-height: 0; }
+  .tool-output .output-head { display: flex; }
+  .tool-output .output-head .ts-button { min-height: 38px; padding-inline: .5rem; }
+  .tool-output .output-head h2 { margin-right: auto; }
+  #view .ts-code, #view .panel, #view .study-lesson, .ts-table-wrap, #output, #source-box { min-width: 0; max-width: 100%; }
+  #view .ts-code pre { max-width: 100%; overflow-x: auto; }
+  #view .md, .ts-dl dd, #view .ts-button, .guide-body, #script-info { overflow-wrap: anywhere; }
+  .trace-navigation { align-items: center; justify-content: space-between; }
+  .trace-navigation .trace-position { flex: none; }
+  .trace-steps, .ts-table-wrap, .py-log, .py-scroll, .cm-scroller { overscroll-behavior: contain; }
+  .workspace-hero { border-radius: 20px; padding: 1rem; gap: 1rem; grid-template-columns: minmax(0,1fr); margin-bottom: .85rem; }
+  .hero-main { gap: .75rem; }
+  .hero-main h1 { font-size: 2.1rem; }
+  .hero-main h1 span { display: inline; font: 600 1rem var(--ts-font-sans); }
+  .hero-main p { font: var(--ts-font-body-sm); }
+  .hero-main .study-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+  .hero-main .study-actions .ts-button { padding-inline: .25rem; font-size: .84rem; }
+  .hero-counts { justify-content: space-between; column-gap: 4px; padding-top: 0; }
+  .hero-counts strong { font-size: .9rem; }
+  .hero-shortcuts { grid-template-columns: 1fr 1fr; gap: .45rem; }
+  .hero-shortcuts h2, .hero-shortcuts small { display: none; }
+  .hero-shortcuts a { padding: .6rem .7rem; gap: .2rem; min-height: 45px; line-height: 1.25; border-radius: 11px; }
+  .hero-shortcuts strong { font-size: .84rem; }
+  .hero-shortcuts a > span:last-child { color: #a1e6cb; }
+  .quick, .home-toolbar { margin-bottom: .85rem; }
+  .home-toolbar > .ts-input { width: 100%; }
+  .cat { margin-bottom: 1.5rem; }
+  .tool-grid { gap: .6rem; }
+  .book-topic summary { min-height: 50px; }
+  .library-filters { margin-block: .65rem; }
+  .book-section { margin-block: 1.1rem; }
+  #view .study-actions { min-width: 0; }
+  #view .py-head { margin-block: 0 .7rem; }
+  .py-intro { display: none; }
+  .py-grid { gap: .65rem; }
+  .py-source { height: clamp(258px, 40svh, 450px); }
+  .py-result { height: clamp(235px, 33svh, 380px); }
+  .py-desk .py-tabs button, .py-desk .py-views button { height: 42px; }
+  .py-desk .py-views button { min-width: 0; }
+  .py-top button, .py-tools button, .py-mini button { min-height: 36px; }
+  .py-tools { padding-block: .1rem; }
+  .py-meta { min-height: 32px; }
+  .py-log, .py-scroll { padding: .65rem .85rem; }
+  #py-empty strong { font: var(--ts-font-label); }
+  #py-empty p { font-size: .8rem; line-height: 1.5; }
+  #py-shell { padding: .35rem .75rem; }
+  .py-editor-foot { padding-block: .15rem; }
+  .py-actions { width: 100%; }
+  .py-desk .py-actions button { min-height: 42px; flex: 1; }
+  .py-settings { margin-top: .65rem; }
+  html:not([data-native="ios"]) .main-col > .section-tabs {
+    position: fixed; z-index: 12; inset: auto 0 max(8px, env(safe-area-inset-bottom)); margin: auto;
+    display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 2px; width: min(31rem, calc(100% - 18px));
+    padding: 5px; border-radius: 23px; background: color-mix(in srgb, var(--ts-bg-surface) 91%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(165%); backdrop-filter: blur(22px) saturate(165%);
+    border: 1px solid var(--ts-border-subtle); box-shadow: 0 3px 26px #00192426;
+  }
+  .section-tabs > a[data-section]:is([data-section="learn"],[data-section="kali"],[data-section="resources"],[data-section="profile"]) { display: none; }
+  .section-tabs > a[data-section], #mobile-more {
+    flex-direction: column; align-items: center; display: flex; justify-content: center;
+    height: 53px; min-width: 0; width: 100%; border-radius: 17px; gap: 3px; border: none; padding: 0;
+    font: 600 .72rem/1.15 var(--ts-font-sans); color: var(--ts-text-secondary); background: transparent;
+  }
+  .section-tabs > a[data-section][aria-current="page"], #mobile-more:is([data-active],[aria-expanded=true]) {
+    color: var(--ts-text-on-solid); background: var(--ts-accent-solid);
+  }
+  .section-tabs svg, #mobile-more svg { display: block; width: 21px; height: 21px; stroke: currentColor;
+    stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; fill: none; }
+  #mobile-more svg { fill: currentColor; stroke: none; }
+  html[data-keyboard]:not([data-native="ios"]) .main-col > .section-tabs,
+  html[data-native="ios"] .main-col > .section-tabs { display: none; }
+  html[data-native="ios"] .main-col .foot { padding-bottom: 1.3rem; }
+  html[data-native="ios"] .topbar { padding-top: 0; min-height: 50px; }
+}
+@media (max-width: 359px) {
+  .hero-counts { font-size: .69rem; }
+  .hero-counts strong, .hero-shortcuts strong, .hero-main .study-actions .ts-button { font-size: .775rem; }
+  .hero-shortcuts a { padding-inline: .5rem; }
+  #py-empty strong { display: none; }
+  .py-desk .py-tools button { padding-inline: .25rem; }
+}

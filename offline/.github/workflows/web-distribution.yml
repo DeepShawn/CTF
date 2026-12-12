@@ -1,35 +1,56 @@
-name: 网页与离线 HTML 发布
+name: 打包并验证移动版离线工作区
 
 on:
   push:
-    branches: [releases/v0.3.6]
+    branches: [releases/v0.3.7]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    runs-on: ubuntu-24.04
+  ios:
+    runs-on: macos-26-intel
+    timeout-minutes: 18
+    permissions:
+      contents: write
+    env:
+      TAG: v0.3.7
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
         with:
-          python-version: "3.13"
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "24"
-      - name: 验证离线目录、算法和样例
-        run: python3 -m unittest discover -s tests -v
-      - name: 生成离线 HTML、代码库与手册样本
-        run: |
-          python3 scripts/build_portable.py
-          python3 scripts/build_study.py dist/study.json --archives dist
-      - name: 发布离线工作区
+          persist-credentials: false
+      - name: 核对草稿与离线版校验值
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.3.6 > /dev/null 2>&1; then exit 0; fi
-          (cd dist && sha256sum CTFKit.html CTFKit-snippets.zip CTFKit-Kali-samples.zip > SHA256SUMS.txt)
-          gh release create v0.3.6 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
-            --title 'CTFKit v0.3.6 · 离线 Python 工作台' --target "$GITHUB_SHA" --latest \
-            --notes '新增 [Python 工作台](https://deepshawn.github.io/CTF/#/python)，支持多脚本编辑、交互终端、预填或现场输入、命令行参数、变量检查和逐行回放。可以导入数据文件、纯 Python 通用 wheel 包，保存脚本、运行结果和步骤截图。单文件内置 CPython、135 个工具、124 段 Python 示例和 30 项 Kali 手册，断网即可运行。现场输入需要浏览器支持 WebAssembly JSPI。浏览器版不支持本机系统命令和原生扩展安装。[多端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release download "$TAG" -p CTFKit.html -p SHA256SUMS.txt -D dist
+          (cd dist && grep -E '^[0-9a-f]{64}  CTFKit\.html$' SHA256SUMS.txt | shasum -a 256 -c -)
+      - name: 安装 XcodeGen 2.49.1
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --retry 3 -fsSL --max-time 90 https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o xcodegen.zip
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip' | shasum -a 256 -c
+          unzip -q xcodegen.zip
+          printf '%s\n' "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: 生成设备包和模拟器包
+        run: bash apps/ios/build.sh dist/CTFKit.html dist/ios
+        timeout-minutes: 8
+      - name: 核对应用版本与离线工作区
+        run: |
+          for app in dist/ios/{device,simulator}/Build/Products/Release-iphone*/CTFKit.app; do
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Info.plist")" = "${TAG#v}"
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist")" = '7'
+            cmp "$app/CTFKit.html" dist/CTFKit.html
+          done
+      - name: 附加到未发布的草稿
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh release upload "$TAG" dist/ios/CTFKit-iOS-unsigned.ipa dist/ios/CTFKit-iOS-Simulator.zip --clobber
+      - name: iOS 26 模拟器启动测试
+        timeout-minutes: 5
+        continue-on-error: true
+        run: bash apps/ios/smoke-simulator.sh dist/ios/simulator/Build/Products/Release-iphonesimulator/CTFKit.app

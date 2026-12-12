@@ -133,7 +133,7 @@ export function renderPython(root, scripts, draft) {
     panel('terminal');
     controls();
     setStatus('等待输入，按回车提交一行', 'waiting');
-    cmd.focus();
+    cmd.focus({preventScroll: true});
   }
   function respond(value) {
     append(value === null ? '⟨输入结束⟩\n' : value + '\n', 'stdin');

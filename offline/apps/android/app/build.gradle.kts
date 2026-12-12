@@ -17,8 +17,27 @@ val buildStudy by tasks.registering(Exec::class) {
     inputs.file(repository.resolve("scripts/build_study.py"))
     outputs.file(output)
 }
+// An explicit path lets the release build embed the exact same bytes as Pages and iOS.
+val workspaceAssets = layout.buildDirectory.dir("generated/workspace-assets")
+val workspaceHtml = providers.gradleProperty("ctfkitHtml")
+val buildWorkspace by tasks.registering {
+    val output = workspaceAssets.get().file("CTFKit.html").asFile
+    outputs.file(output)
+    if (workspaceHtml.isPresent) inputs.file(file(workspaceHtml.get()))
+    else listOf("apps/web", "core/ctfkit", "content", "examples", "scripts").forEach { folder ->
+        inputs.files(fileTree(repository.resolve(folder)) { exclude("**/node_modules/**", "**/__pycache__/**") })
+    }
+    doLast {
+        output.parentFile.mkdirs()
+        if (workspaceHtml.isPresent) file(workspaceHtml.get()).copyTo(output, overwrite = true)
+        else project.exec {
+            workingDir(repository)
+            commandLine("python3", "scripts/build_portable.py", "--output", output)
+        }
+    }
+}
 tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(buildStudy)
+    dependsOn(buildStudy, buildWorkspace)
 }
 
 android {
@@ -28,19 +47,24 @@ android {
         applicationId = "com.ctfkit.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 7
+        versionName = "0.3.7"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }   // 真机 + 模拟器
     }
     buildFeatures { compose = true }
     sourceSets.getByName("main").assets.srcDir(studyAssets)
+    sourceSets.getByName("main").assets.srcDir(workspaceAssets)
     kotlinOptions { jvmTarget = "17" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            // v0.3.0 used an ephemeral CI debug certificate. Keep both editions installable.
+            applicationIdSuffix = ".mobile"
+            isMinifyEnabled = false
+        }
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

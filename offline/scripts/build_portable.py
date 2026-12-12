@@ -100,7 +100,7 @@ def build(output, directory, esbuild=None):
         sys.path.insert(0, str(ROOT))
         from content.study import build_study
         data["study"] = build_study({item["id"] for item in manifest["tools"]} | {"stego.qr", "stego.video"})
-        styles = ("tessera/tessera.css", "app.css", "python.css")
+        styles = ("tessera/tessera.css", "app.css", "python.css", "mobile.css")
         css = "\n".join((web / name).read_text(encoding="utf-8") for name in styles)
         html = (web / "index.html").read_text(encoding="utf-8")
         html = re.sub(r"^<link [^\n]+>\n", "", html, flags=re.M)

@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -46,7 +48,8 @@ fun App() {
     var history by remember { mutableStateOf(prefs.getString("history", "").orEmpty().split('|').filter { it.isNotEmpty() }) }
     var current by remember { mutableStateOf<String?>(null) }
     var initial by remember { mutableStateOf<Map<String, Any?>>(emptyMap()) }
-    var section by remember { mutableIntStateOf(0) }
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    val screenState = rememberSaveableStateHolder()
     val pages = listOf("工具", "学习", "代码库", "Kali", "我的")
     var study by remember { mutableStateOf<JSONObject?>(null) }
     BackHandler(current != null || section != 0) {
@@ -87,10 +90,12 @@ fun App() {
             TesseraSegmentedControl(pages, section, { section = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), small = true)
             Box(Modifier.weight(1f)) {
-                if (section == 0) HomeScreen(onOpen = { initial = emptyMap(); current = it }, shape = shape,
-                    onShape = { shape = it; prefs.edit().putString("shape", it.name).apply() })
-                else StudyScreen(pages[section], data, favorites, history,
-                    onOpen = { id, params -> initial = params; current = id })
+                screenState.SaveableStateProvider(pages[section]) {
+                    if (section == 0) HomeScreen(onOpen = { initial = emptyMap(); current = it }, shape = shape,
+                        onShape = { shape = it; prefs.edit().putString("shape", it.name).apply() })
+                    else StudyScreen(pages[section], data, favorites, history,
+                        onOpen = { id, params -> initial = params; current = id })
+                }
             }
         }
     }

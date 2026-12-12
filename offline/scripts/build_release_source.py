@@ -17,7 +17,7 @@ def export_source(output):
             "__pycache__", "*.pyc", "build", ".gradle", ".DS_Store", "local.properties", "node_modules"))
     for name in ("LICENSE", ".gitignore", "docs/portable.md", "docs/platforms.md", "docs/release-v030.md",
                  "docs/release-v030-preview.md", "tests/test_offline_book.py", "tests/test_python_session.py",
-                 "tests/python-desk.cjs", ".github/workflows/web-distribution.yml",
+                 "tests/python-desk.cjs", "tests/mobile.cjs", "docs/release-v037.md", ".github/workflows/web-distribution.yml",
                  "env/runner.py", "core/pyproject.toml", ".github/workflows/native-distribution.yml",
                  "vendor/TesseraUI/LICENSE", "scripts/build_portable.py", "scripts/build_web.py",
                  "vendor/TesseraUI/platforms/android/tessera/build.gradle.kts",

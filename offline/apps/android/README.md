@@ -7,19 +7,21 @@ Android 版，使用 [Jetpack Compose](https://developer.android.com/jetpack/com
 - 工具页由 `ctfkit manifest` 的工具描述文件自动生成，新增工具不用改 Android 代码；
 - 工具在设备上运行。学习、代码库和 Kali 指南使用构建时生成的本地资料。
 
+首页点「Python 工作台」打开离线脚本编辑器，点「教材与完整工具」打开带目录的完整工具集。两者均由系统 WebView 显示内置 HTML。请提前将 WebView 更新到支持 WebAssembly 的版本。应用不申请互联网权限，文件通过系统选择器导入和保存，工作台每次导出文件上限 16 MB。
+
+正式签名版本的应用标识为 `com.ctfkit.app.mobile`，可与旧调试版 `com.ctfkit.app` 共存。两个应用的数据相互独立。
+
 ## 构建
 
-需要 Android SDK（platform 35、build-tools 35）、JDK 17。TesseraUI 以 Git 子模块方式引入，先确保已拉取：
+需要 Android SDK 35、JDK 17、Gradle 8.11.1、Python 和 Node.js。在离线源码根目录先构建工作区，然后把同一个文件传给 Gradle。
 
 ```bash
-git submodule update --init
+python3 scripts/build_portable.py
 cd apps/android
-# local.properties 里写 sdk.dir=<Android SDK 路径>，或设置 ANDROID_HOME
-gradle :app:assembleDebug
+gradle -PctfkitHtml="$PWD/../../dist/CTFKit.html" :app:assembleRelease
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`（约 45 MB，含两套 ABI 的 Python 运行时）。
-正式发布时按 `arm64-v8a`、`x86_64` 分包可减小体积。
+输出 `app/build/outputs/apk/release/app-release-unsigned.apk`，发布前需用自己的密钥签名。调试可直接执行 `gradle :app:assembleDebug`，没有指定工作区时将自动构建 HTML。
 
 ## 结构
 
@@ -30,11 +32,8 @@ gradle :app:assembleDebug
 | `app/src/main/kotlin/.../ui/HomeScreen.kt` | 工具列表（按章节分类、搜索） |
 | `app/src/main/kotlin/.../ui/ToolScreen.kt` | 工具页：由描述文件生成表单、运行、显示结果与讲解 |
 | `app/src/main/kotlin/.../ui/StudyScreen.kt` | 学习路径、代码库和 Kali 指南 |
+| `app/src/main/kotlin/.../WorkspaceActivity.kt` | 载入内置 HTML，处理工作台文件导入和导出 |
 | `app/src/main/kotlin/.../ui/Files.kt` | 系统文件选择、保存和分享 |
 | `app/build.gradle.kts` | `chaquopy { sourceSets { srcDir("../../../core") } }` 把仓库根部的 `ctfkit` 打包进来 |
 
 Android 的 Python 工具读取 `core/ctfkit`。平板宽度下首页显示多列工具。文件工具可通过系统文件选择器读取附件，并预览或导出支持的输出。支持逐步运行的工具可导出当前变量和算法步骤的 PNG。
-
-代码库可阅读和复制示例。脚本编辑及运行见 Web 单文件版。[离线 HTML 使用说明](../../docs/portable.md)
-
-`assembleDebug` 已通过。签名发布、设备交互测试和 Google Play 上架待完成。

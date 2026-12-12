@@ -1,4 +1,4 @@
-const CACHE = 'ctfkit-pages-7d2bb2d25f45';
+const CACHE = 'ctfkit-pages-d7055c2eeffb';
 const root = new URL(self.registration.scope);
 const app = new URL('index.html', root);
 

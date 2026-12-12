@@ -807,7 +807,10 @@ async function main() {
   for (const ordered of [study.book.topics.flatMap(topic => topic.sections), study.scripts.filter(item => item.knownIndex != null)]) {
     ordered.forEach((item, index) => lessons.set(item.id, {...item, prev: ordered[index-1], next: ordered[index+1]}));
   }
-  $('#version').textContent = 'v' + manifest.version;
+  const tag = 'v' + manifest.version;
+  $('#version').textContent = tag;
+  $('#version').href = 'https://github.com/DeepShawn/CTF/releases/tag/' + tag;
+  $('#version-source').href = 'https://github.com/DeepShawn/CTF/tree/' + tag;
   Tessera.onCommittedInput($('#side-search'), (v) => renderSidebar(v.trim()));
   $('#back').addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = '#/'; });
   window.addEventListener('hashchange', route);

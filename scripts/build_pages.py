@@ -33,7 +33,7 @@ def prepare_site(html, output, version):
     if source.count(footer) != 1:
         raise ValueError("找不到工具包页脚")
     links = ('      <a class="ts-link" href="CTFKit.html" download="CTFKit.html">下载离线 HTML</a>\n'
-             f'      <a class="ts-link" href="{release}">下载多端工具包</a>\n')
+             f'      <a class="ts-link" href="{release}">多端工具包 v{version}</a>\n')
     (output / "index.html").write_text(source.replace(footer, footer + links, 1), encoding="utf-8")
     (output / "CTFKit.html").write_bytes(html_bytes)
     (output / ".nojekyll").touch()

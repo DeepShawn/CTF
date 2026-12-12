@@ -1,5 +1,7 @@
 # CTFKit 离线工具包
 
+[下载 HTML 单文件](https://github.com/DeepShawn/CTF/releases/download/v0.3.5/CTFKit.html) · [版本说明与校验值](https://github.com/DeepShawn/CTF/releases/tag/v0.3.5)
+
 在桌面浏览器中打开 `CTFKit.html`。文件内嵌 134 个工具、上场前 10 分钟、12 节学习内容、124 段可运行的 Python 代码和 30 项 Kali Linux 手册。第一次打开也能离线计算。[在线工具包](https://deepshawn.github.io/CTF/) · [多端下载说明](https://github.com/DeepShawn/CTF/blob/releases/v0.3.0/docs/platforms.md)
 
 ## 按教材查找
@@ -35,7 +37,7 @@
 
 ## 重新构建
 
-需要 Python 3 与 Node.js。源码发布包附有 TesseraUI 的 Web 产物。使用仓库开发分支时，先运行 `git submodule update --init` 取得 TesseraUI。
+需要 Python 3 与 Node.js。发布版附有 TesseraUI 的 Web 产物。在仓库主分支中请先进入 `offline` 目录。下载版本标签的源码后，直接在解压目录运行下面的命令。
 
 ```bash
 python3 -m unittest discover -s tests

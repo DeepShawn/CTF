@@ -2,7 +2,7 @@ name: 网页与离线 HTML 发布
 
 on:
   push:
-    branches: [releases/v0.3.4]
+    branches: [releases/v0.3.5]
 
 permissions:
   contents: write
@@ -11,11 +11,11 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
       - name: 验证离线目录、算法和样例
@@ -28,8 +28,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v0.3.4 > /dev/null 2>&1; then exit 0; fi
+          if gh release view v0.3.5 > /dev/null 2>&1; then exit 0; fi
           (cd dist && sha256sum CTFKit.html CTFKit-snippets.zip CTFKit-Kali-samples.zip > SHA256SUMS.txt)
-          gh release create v0.3.4 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
-            --title 'CTFKit v0.3.4 · 逐节工具与已知明文演算' --target "$GITHUB_SHA" --latest \
-            --notes '网页版和离线 HTML 已更新。第 0～8 章的 57 节、226 个三级小节都能直接打开对应工具，自动装入样本、参数与观察提示。新增 33 个工具，合计 134 个工具、124 段独立 Python 示例、30 项内置 Kali 指南。已知明文专题提供 XOR、凯撒、维吉尼亚、仿射、二阶希尔的 7 个演示，可逐步查看算法和变量并保存 PNG。保留原有 17 个枚举演示。口令、漏洞和工控章节使用离线记录、数学模型和防护检查。首次离线使用请下载 CTFKit.html。[教材目录](https://deepshawn.github.io/CTF/#/book) · [已知明文专题](https://deepshawn.github.io/CTF/#/book/known) · [多端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'
+          gh release create v0.3.5 dist/CTFKit.html dist/CTFKit-snippets.zip dist/CTFKit-Kali-samples.zip dist/SHA256SUMS.txt \
+            --title 'CTFKit v0.3.5 · 离线工具包合并发布' --target "$GITHUB_SHA" --latest \
+            --notes '网页版和 HTML 单文件已合并到仓库的 offline 目录。本版同步网页、代码库和手册样本的版本入口。下载 CTFKit.html 即可离线打开，包含 134 个工具、226 个小节入口、124 段 Python 示例和 30 项 Kali 手册。已知明文专题含 7 个演示，支持逐步查看变量和导出截图。SHA256SUMS.txt 可用于核对三个下载文件。[教材目录](https://deepshawn.github.io/CTF/#/book) · [已知明文专题](https://deepshawn.github.io/CTF/#/book/known) · [多端工具包 v0.3.0](https://github.com/DeepShawn/CTF/releases/tag/v0.3.0)'
